@@ -1,0 +1,54 @@
+{
+  "name": "US H-1B Visa Sponsor Salaries & HR POC Recruiting Pipeline (Apify)",
+  "nodes": [
+    {
+      "id": "trigger-1",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [220, 300],
+      "parameters": {}
+    },
+    {
+      "id": "apify-h1b-2",
+      "name": "Search Certified H-1B Sponsors & HR Contacts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/humdinger~us-h1b-visa-sponsors-hr-contacts-salaries-ai/run-sync-get-dataset-items",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "=Bearer {{$env.APIFY_API_TOKEN}}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ query: 'machine learning engineer', worksiteState: 'CA', minWageUsd: 180000, onlyCertified: true, limit: 15 }) }}",
+        "options": { "timeout": 120000 }
+      }
+    },
+    {
+      "id": "format-h1b-3",
+      "name": "Format HR Contact & Salary Table",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [760, 300],
+      "parameters": {
+        "jsCode": "return items.map(({ json }) => ({\n  json: {\n    employer: json.employer_name,\n    job_title: json.job_title,\n    annual_salary_usd: json.annual_wage_from_usd,\n    worksite: `${json.worksite_city || ''}, ${json.worksite_state || ''}`.trim(),\n    hr_contact_name: json.poc_name || '',\n    hr_contact_email: json.poc_email || '',\n    hr_contact_phone: json.poc_phone || '',\n    salary_benchmark: json.role_salary_benchmark || '',\n  },\n}));"
+      }
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [[{ "node": "Search Certified H-1B Sponsors & HR Contacts", "type": "main", "index": 0 }]]
+    },
+    "Search Certified H-1B Sponsors & HR Contacts": {
+      "main": [[{ "node": "Format HR Contact & Salary Table", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": { "executionOrder": "v1" }
+}

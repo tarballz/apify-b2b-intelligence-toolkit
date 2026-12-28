@@ -1,0 +1,89 @@
+{
+  "name": "Podcast RSS Transcript, Chapters & Viral Hooks Pipeline (Apify)",
+  "nodes": [
+    {
+      "id": "trigger-1",
+      "name": "Daily Podcast Check",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [220, 300],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "apify-podcast-2",
+      "name": "Transcribe & Analyze Latest Episode",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/humdinger~podcast-audio-transcript-chapters-hooks-ai/run-sync-get-dataset-items",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$env.APIFY_API_TOKEN}}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ urls: ['https://feeds.npr.org/500005/podcast.xml'] }) }}",
+        "options": {
+          "timeout": 180000
+        }
+      }
+    },
+    {
+      "id": "format-show-notes-3",
+      "name": "Format Show Notes & Social Hooks",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [760, 300],
+      "parameters": {
+        "jsCode": "return items.map(({ json }) => {\n  const chaptersMd = (json.chapters || [])\n    .map((c, idx) => `${idx + 1}. **${c.heading}** — ${c.summary}`)\n    .join('\\n');\n  const hooksMd = (json.viral_hooks || []).map((h) => `- ${h}`).join('\\n');\n  return {\n    json: {\n      source_url: json.source_url,\n      executive_summary: json.executive_summary,\n      chapters_markdown: chaptersMd,\n      hooks_markdown: hooksMd,\n      entities: json.mentioned_entities_and_products || [],\n      action_items: json.action_items || [],\n    },\n  };\n});"
+      }
+    }
+  ],
+  "connections": {
+    "Daily Podcast Check": {
+      "main": [
+        [
+          {
+            "node": "Transcribe & Analyze Latest Episode",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transcribe & Analyze Latest Episode": {
+      "main": [
+        [
+          {
+            "node": "Format Show Notes & Social Hooks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

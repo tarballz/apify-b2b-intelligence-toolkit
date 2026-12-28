@@ -1,0 +1,90 @@
+{
+  "name": "Weekly US Federal Grants & Bid-Fit Digest (Apify)",
+  "nodes": [
+    {
+      "id": "schedule-1",
+      "name": "Weekly Monday Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [220, 300],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [1],
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "apify-grants-2",
+      "name": "Fetch & Enrich Federal Grants",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/humdinger~us-federal-grants-contracts-ai-bid-enricher/run-sync-get-dataset-items",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$env.APIFY_API_TOKEN}}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ keyword: 'cybersecurity', bidderProfile: 'US small business software and cybersecurity contractor (NAICS 541511 / 541512)', limit: 5 }) }}",
+        "options": {
+          "timeout": 120000
+        }
+      }
+    },
+    {
+      "id": "digest-builder-3",
+      "name": "Build Markdown Digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [760, 300],
+      "parameters": {
+        "jsCode": "const lines = items.map(({ json }) => (\n  `- **${json.title}** (${json.agency}, closes ${json.close_date || 'TBD'})\\n` +\n  `  Funding: ${json.estimated_funding_or_value || 'N/A'}\\n` +\n  `  Summary: ${json.plain_summary || ''}\\n` +\n  `  Link: ${json.url || ''}`\n));\nreturn [{ json: { count: items.length, digest_markdown: lines.join('\\n\\n') } }];"
+      }
+    }
+  ],
+  "connections": {
+    "Weekly Monday Trigger": {
+      "main": [
+        [
+          {
+            "node": "Fetch & Enrich Federal Grants",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch & Enrich Federal Grants": {
+      "main": [
+        [
+          {
+            "node": "Build Markdown Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

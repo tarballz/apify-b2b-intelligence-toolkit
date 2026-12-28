@@ -1,0 +1,58 @@
+{
+  "name": "US Healthcare NPI Newly Opened Clinic & Decision-Maker Leads (Apify)",
+  "nodes": [
+    {
+      "id": "trigger-1",
+      "name": "Weekly Clinic Lead Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [220, 300],
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "weeks", "weeksInterval": 1 }]
+        }
+      }
+    },
+    {
+      "id": "apify-npi-2",
+      "name": "Find Active NPI Clinics & Authorized Officials",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/humdinger~us-healthcare-npi-clinic-doctor-leads-ai/run-sync-get-dataset-items",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "=Bearer {{$env.APIFY_API_TOKEN}}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ query: 'dental orthodontics', state: 'TX', enumeratedAfter: 20250101, requireAuthorizedOfficial: true, limit: 15 }) }}",
+        "options": { "timeout": 120000 }
+      }
+    },
+    {
+      "id": "format-npi-3",
+      "name": "Format Clinic Decision-Maker Sheet",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [760, 300],
+      "parameters": {
+        "jsCode": "return items.map(({ json }) => ({\n  json: {\n    npi: json.npi,\n    clinic_name: json.organization_name,\n    specialty: json.specialty_specialization || json.specialty_classification || '',\n    location: `${json.city || ''}, ${json.state || ''}`.trim(),\n    official_name: json.official_name || '',\n    official_title: json.official_title || '',\n    official_phone: json.official_phone || json.practice_phone || '',\n    outreach_pitch: json.decision_maker_outreach_pitch || '',\n  },\n}));"
+      }
+    }
+  ],
+  "connections": {
+    "Weekly Clinic Lead Trigger": {
+      "main": [[{ "node": "Find Active NPI Clinics & Authorized Officials", "type": "main", "index": 0 }]]
+    },
+    "Find Active NPI Clinics & Authorized Officials": {
+      "main": [[{ "node": "Format Clinic Decision-Maker Sheet", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": { "executionOrder": "v1" }
+}

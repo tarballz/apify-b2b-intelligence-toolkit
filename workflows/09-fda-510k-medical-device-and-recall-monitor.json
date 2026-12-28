@@ -1,0 +1,58 @@
+{
+  "name": "FDA 510(k) Medical Device Clearances & Recall Watchdog (Apify)",
+  "nodes": [
+    {
+      "id": "trigger-1",
+      "name": "Daily FDA Compliance Check",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [220, 300],
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "days", "daysInterval": 1 }]
+        }
+      }
+    },
+    {
+      "id": "apify-fda-2",
+      "name": "Query FDA 510(k) Clearances & Recalls",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/humdinger~fda-510k-medical-devices-recalls-ai/run-sync-get-dataset-items",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "=Bearer {{$env.APIFY_API_TOKEN}}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ query: 'ultrasound imaging', recordType: '510k', actionAfter: 20250101, limit: 10 }) }}",
+        "options": { "timeout": 120000 }
+      }
+    },
+    {
+      "id": "format-fda-3",
+      "name": "Format FDA Regulatory Alert Digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [760, 300],
+      "parameters": {
+        "jsCode": "return items.map(({ json }) => ({\n  json: {\n    record_type: json.record_type,\n    identifier: json.identifier,\n    title: json.title,\n    firm_name: json.firm_name,\n    contact_name: json.contact_name || '',\n    action_date: json.action_date,\n    regulatory_summary: json.regulatory_action_summary || '',\n    commercial_impact: json.commercial_and_compliance_impact || '',\n    openfda_url: json.openfda_url,\n  },\n}));"
+      }
+    }
+  ],
+  "connections": {
+    "Daily FDA Compliance Check": {
+      "main": [[{ "node": "Query FDA 510(k) Clearances & Recalls", "type": "main", "index": 0 }]]
+    },
+    "Query FDA 510(k) Clearances & Recalls": {
+      "main": [[{ "node": "Format FDA Regulatory Alert Digest", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": { "executionOrder": "v1" }
+}

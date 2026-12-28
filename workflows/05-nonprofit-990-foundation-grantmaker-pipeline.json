@@ -1,0 +1,80 @@
+{
+  "name": "US Nonprofit 990 Private Foundation Grantmaker Pipeline (Apify)",
+  "nodes": [
+    {
+      "id": "trigger-1",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [220, 300],
+      "parameters": {}
+    },
+    {
+      "id": "apify-nonprofits-2",
+      "name": "Find IRS 990 Grantmaking Foundations",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/humdinger~us-nonprofit-990-foundation-grantmaker-finder/run-sync-get-dataset-items",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$env.APIFY_API_TOKEN}}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ query: 'stem education youth', applicantMission: 'After-school robotics and coding scholarships for underserved high school students', onlyGrantmakers: true, minAssets: 1000000, includeLatestFilings: true, limit: 10 }) }}",
+        "options": {
+          "timeout": 120000
+        }
+      }
+    },
+    {
+      "id": "format-prospects-3",
+      "name": "Format Foundation Prospect Sheet",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [760, 300],
+      "parameters": {
+        "jsCode": "return items.map(({ json }) => ({\n  json: {\n    ein: json.ein,\n    foundation_name: json.name,\n    location: `${json.city || ''}, ${json.state || ''}`.trim(),\n    asset_amount_usd: json.asset_amount_usd || 0,\n    latest_grants_paid_usd: json.latest_grants_paid_usd || 0,\n    care_of_contact: json.care_of_contact || '',\n    mission_alignment_summary: json.mission_alignment_summary || '',\n    recommended_outreach_angle: json.recommended_outreach_angle || '',\n    propublica_profile_url: json.propublica_profile_url || '',\n    latest_990_pdf_url: json.latest_990_pdf_url || '',\n  },\n}));"
+      }
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Find IRS 990 Grantmaking Foundations",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find IRS 990 Grantmaking Foundations": {
+      "main": [
+        [
+          {
+            "node": "Format Foundation Prospect Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

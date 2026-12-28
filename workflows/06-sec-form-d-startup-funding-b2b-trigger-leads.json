@@ -1,0 +1,58 @@
+{
+  "name": "SEC Form D Newly Funded Startup B2B Trigger Leads (Apify)",
+  "nodes": [
+    {
+      "id": "trigger-1",
+      "name": "Weekly Monday Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [220, 300],
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "weeks", "weeksInterval": 1 }]
+        }
+      }
+    },
+    {
+      "id": "apify-formd-2",
+      "name": "Fetch Newly Funded SEC Form D Startups",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/humdinger~us-startup-funding-sec-form-d-leads-ai/run-sync-get-dataset-items",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "=Bearer {{$env.APIFY_API_TOKEN}}" },
+            { "name": "Content-Type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ query: '*', industryGroup: 'Computers', minSoldUsd: 2000000, excludePooledFunds: true, limit: 15 }) }}",
+        "options": { "timeout": 120000 }
+      }
+    },
+    {
+      "id": "format-leads-3",
+      "name": "Format Outbound CRM Trigger Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [760, 300],
+      "parameters": {
+        "jsCode": "return items.map(({ json }) => ({\n  json: {\n    company: json.entity_name,\n    state: json.state || '',\n    raised_usd: json.total_sold_usd || 0,\n    filing_date: json.filing_date,\n    executives: (json.executives || []).join('; '),\n    phone: json.phone || '',\n    b2b_outreach_hook: json.b2b_outreach_hook || '',\n    sec_filing_url: json.sec_filing_url,\n  },\n}));"
+      }
+    }
+  ],
+  "connections": {
+    "Weekly Monday Trigger": {
+      "main": [[{ "node": "Fetch Newly Funded SEC Form D Startups", "type": "main", "index": 0 }]]
+    },
+    "Fetch Newly Funded SEC Form D Startups": {
+      "main": [[{ "node": "Format Outbound CRM Trigger Rows", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": { "executionOrder": "v1" }
+}

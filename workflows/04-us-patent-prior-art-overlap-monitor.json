@@ -1,0 +1,80 @@
+{
+  "name": "US Patent Prior-Art & Competitor Overlap Monitor (Apify)",
+  "nodes": [
+    {
+      "id": "trigger-1",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [220, 300],
+      "parameters": {}
+    },
+    {
+      "id": "apify-patents-2",
+      "name": "Search US Patents & Prior Art",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [480, 300],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/humdinger~us-patent-prior-art-ai-search/run-sync-get-dataset-items",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$env.APIFY_API_TOKEN}}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ query: 'solid state battery electrolyte', inventionDescription: 'Thin ceramic sulfide separator layer reducing lithium dendrite formation in EV cells', cpcPrefix: 'H01M', filedAfter: 20190101, limit: 5 }) }}",
+        "options": {
+          "timeout": 120000
+        }
+      }
+    },
+    {
+      "id": "rank-patents-3",
+      "name": "Build Prior-Art Matrix Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [760, 300],
+      "parameters": {
+        "jsCode": "return items.map(({ json }) => ({\n  json: {\n    publication_number: json.publication_number,\n    title: json.title,\n    assignees: (json.assignees || []).join('; '),\n    cited_by_count: json.cited_by_count || 0,\n    core_novelty_claim: json.core_novelty_claim || '',\n    prior_art_overlap_summary: json.prior_art_overlap_summary || '',\n    google_patents_url: json.url || '',\n  },\n}));"
+      }
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Search US Patents & Prior Art",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search US Patents & Prior Art": {
+      "main": [
+        [
+          {
+            "node": "Build Prior-Art Matrix Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
