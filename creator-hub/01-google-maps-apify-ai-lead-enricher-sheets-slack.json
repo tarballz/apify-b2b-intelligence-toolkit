@@ -1,0 +1,485 @@
+{
+  "name": "Find local B2B leads on Google Maps, enrich contacts & AI ICP fit via Apify, and sync to Google Sheets & Slack",
+  "nodes": [
+    {
+      "id": "11111111-1111-4111-8111-111111111101",
+      "name": "Workflow Overview & Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-460, 80],
+      "parameters": {
+        "width": 500,
+        "height": 640,
+        "content": "## Google Maps to AI-Enriched B2B Leads (Apify + Google Sheets + Slack)\n\n### How it works\nThis workflow automates local and vertical B2B outbound prospecting end to end. On a weekly schedule, it queries Apify's Google Maps Scraper (`compass/crawler-google-places`) for businesses in your target city and category, deduplicates and filters out social/directory links to isolate clean company websites, and passes those domains into Apify's **SMB Website Contact & AI B2B Lead Enricher** (`humdinger/smb-website-contact-ai-lead-enricher`). Each domain is crawled across its homepage, `/contact`, `/about`, and `/team` pages to extract verified emails, normalized phone numbers, social links, leadership contacts, business model, and an AI ICP fit summary. Finally, an `IF` branch routes verified-email Tier-1 leads to Google Sheets and posts an instant Slack sales alert, while logging phone/LinkedIn-only Tier-2 leads to a separate worksheet tab.\n\n### Setup\n1. Create an **HTTP Header Auth** credential named `Apify API Header Auth` with Header Name `Authorization` and Value `Bearer YOUR_APIFY_TOKEN`, then select it in both HTTP Request nodes.\n2. Connect your **Google Sheets OAuth2** credential and replace `YOUR_GOOGLE_SHEET_ID` with a spreadsheet containing `Qualified Email Leads` and `Phone & Social Queue` tabs.\n3. Connect your **Slack API** credential and choose your sales notification channel.\n\n### Customization\nEdit **Configure Territory & ICP Target** to change the industry keyword, city, batch size, or `maxExtraPages` crawl depth (`0` to `4`)."
+      }
+    },
+    {
+      "id": "11111111-1111-4111-8111-111111111102",
+      "name": "Section 1 Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [120, 80],
+      "parameters": {
+        "color": 5,
+        "width": 860,
+        "height": 180,
+        "content": "### 1. Territory Discovery & Website Filtering\nRuns weekly (or manually during testing), scrapes matching local businesses from Google Maps via Apify, strips directory/social URLs (`facebook.com`, `yelp.com`, `instagram.com`), and verifies at least one clean company domain exists before enrichment."
+      }
+    },
+    {
+      "id": "11111111-1111-4111-8111-111111111103",
+      "name": "Section 2 Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [1040, 80],
+      "parameters": {
+        "color": 4,
+        "width": 520,
+        "height": 180,
+        "content": "### 2. Website Contact & AI ICP Enrichment\nCalls `humdinger/smb-website-contact-ai-lead-enricher` on Apify to crawl `/contact`, `/about`, and `/team` subpages for verified emails, leadership names, social profiles, and AI ICP qualification, then merges Google Maps ratings."
+      }
+    },
+    {
+      "id": "11111111-1111-4111-8111-111111111104",
+      "name": "Section 3 Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [1620, 80],
+      "parameters": {
+        "color": 6,
+        "width": 680,
+        "height": 180,
+        "content": "### 3. Conditional CRM & Slack Routing\nSplits enriched companies by direct email availability: Tier-1 email leads append to `Qualified Email Leads` and trigger a Slack summary alert, while phone/social leads log cleanly to `Phone & Social Queue`."
+      }
+    },
+    {
+      "id": "11111111-1111-4111-8111-111111111111",
+      "name": "Weekly Monday 8am Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [140, 360],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [1],
+              "triggerAtHour": 8,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "11111111-1111-4111-8111-111111111112",
+      "name": "Configure Territory & ICP Target",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [360, 360],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cfg-search",
+              "name": "searchQuery",
+              "value": "commercial HVAC contractor",
+              "type": "string"
+            },
+            {
+              "id": "cfg-location",
+              "name": "locationQuery",
+              "value": "Austin, TX",
+              "type": "string"
+            },
+            {
+              "id": "cfg-places",
+              "name": "maxPlaces",
+              "value": 15,
+              "type": "number"
+            },
+            {
+              "id": "cfg-pages",
+              "name": "maxExtraPages",
+              "value": 2,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "11111111-1111-4111-8111-111111111113",
+      "name": "Scrape Google Maps Businesses via Apify",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [580, 360],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/compass~crawler-google-places/run-sync-get-dataset-items",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ searchStringsArray: [$json.searchQuery], locationQuery: $json.locationQuery, maxCrawledPlacesPerSearch: $json.maxPlaces, language: 'en' }) }}",
+        "options": {
+          "timeout": 180000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "APIFY_HEADER_AUTH_CREDENTIAL",
+          "name": "Apify API Header Auth"
+        }
+      }
+    },
+    {
+      "id": "11111111-1111-4111-8111-111111111114",
+      "name": "Deduplicate & Filter Company Domains",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [800, 360],
+      "parameters": {
+        "jsCode": "const blockedHosts = ['facebook.com', 'instagram.com', 'yelp.com', 'linkedin.com', 'linktr.ee', 'youtube.com'];\nconst config = $('Configure Territory & ICP Target').first().json;\nconst seenDomains = new Set();\nconst cleanUrls = [];\nconst mapsByDomain = {};\n\nfor (const item of $input.all()) {\n  const rawUrl = String(item.json.website || '').trim();\n  if (!rawUrl) continue;\n  try {\n    const parsed = new URL(rawUrl.startsWith('http') ? rawUrl : `https://${rawUrl}`);\n    const host = parsed.hostname.replace(/^www\\./i, '').toLowerCase();\n    if (!host || blockedHosts.some((b) => host === b || host.endsWith(`.${b}`))) continue;\n    if (seenDomains.has(host)) continue;\n    seenDomains.add(host);\n    const normalizedOrigin = `${parsed.protocol}//${parsed.hostname}`;\n    cleanUrls.push(normalizedOrigin);\n    mapsByDomain[host] = {\n      maps_title: item.json.title || '',\n      maps_phone: item.json.phone || '',\n      maps_address: item.json.address || '',\n      maps_rating: item.json.totalScore ?? null,\n      maps_reviews: item.json.reviewsCount ?? 0,\n    };\n  } catch {\n    // Ignore malformed website fields from directory listings.\n  }\n}\n\nreturn [{\n  json: {\n    urls: cleanUrls.slice(0, 25),\n    urlCount: cleanUrls.length,\n    maxExtraPages: config.maxExtraPages ?? 2,\n    mapsByDomain,\n  },\n}];"
+      }
+    },
+    {
+      "id": "11111111-1111-4111-8111-111111111115",
+      "name": "Any Company Websites Found?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1040, 360],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-urls-nonempty",
+              "leftValue": "={{ $json.urlCount }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "11111111-1111-4111-8111-111111111116",
+      "name": "Enrich Contacts & AI ICP Fit via Apify",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1260, 360],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/humdinger~smb-website-contact-ai-lead-enricher/run-sync-get-dataset-items",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ urls: $json.urls, maxExtraPages: $json.maxExtraPages }) }}",
+        "options": {
+          "timeout": 180000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "APIFY_HEADER_AUTH_CREDENTIAL",
+          "name": "Apify API Header Auth"
+        }
+      }
+    },
+    {
+      "id": "11111111-1111-4111-8111-111111111117",
+      "name": "Merge Maps Metadata & Score Lead Tier",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1480, 360],
+      "parameters": {
+        "jsCode": "const mapsLookup = $('Deduplicate & Filter Company Domains').first().json.mapsByDomain || {};\n\nreturn $input.all().map(({ json }) => {\n  const domain = String(json.domain || '').replace(/^www\\./i, '').toLowerCase();\n  const mapsMeta = mapsLookup[domain] || {};\n  const emails = Array.isArray(json.emails) ? json.emails : [];\n  const phones = Array.isArray(json.phones) ? json.phones : [];\n  const contacts = Array.isArray(json.contacts) ? json.contacts : [];\n  const socials = json.social_links || {};\n  const topContact = contacts[0] || {};\n\n  return {\n    json: {\n      domain,\n      company_name: json.company_name || mapsMeta.maps_title || domain,\n      has_direct_email: emails.length > 0,\n      lead_tier: emails.length > 0 ? 'Tier 1 - Verified Email' : 'Tier 2 - Phone & Social',\n      primary_email: emails[0] || '',\n      all_emails: emails.join(', '),\n      primary_phone: phones[0] || mapsMeta.maps_phone || '',\n      decision_maker: topContact.name ? `${topContact.name} (${topContact.role || 'Leadership'})` : '',\n      linkedin_url: socials.linkedin || '',\n      business_model: json.business_model || '',\n      primary_services: Array.isArray(json.primary_services) ? json.primary_services.join(', ') : '',\n      icp_fit_summary: json.icp_fit_summary || '',\n      maps_rating: mapsMeta.maps_rating ?? '',\n      maps_reviews: mapsMeta.maps_reviews ?? 0,\n      maps_address: mapsMeta.maps_address || '',\n    },\n  };\n});"
+      }
+    },
+    {
+      "id": "11111111-1111-4111-8111-111111111118",
+      "name": "Has Verified Contact Email?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1700, 360],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-has-email",
+              "leftValue": "={{ $json.has_direct_email }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "11111111-1111-4111-8111-111111111119",
+      "name": "Append Qualified Email Leads to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [1940, 280],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Qualified Email Leads",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Company": "={{ $json.company_name }}",
+            "Domain": "={{ $json.domain }}",
+            "Primary Email": "={{ $json.primary_email }}",
+            "All Emails": "={{ $json.all_emails }}",
+            "Phone": "={{ $json.primary_phone }}",
+            "Decision Maker": "={{ $json.decision_maker }}",
+            "LinkedIn": "={{ $json.linkedin_url }}",
+            "Business Model": "={{ $json.business_model }}",
+            "ICP Fit Summary": "={{ $json.icp_fit_summary }}",
+            "Google Rating": "={{ $json.maps_rating }}",
+            "Address": "={{ $json.maps_address }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL",
+          "name": "Google Sheets OAuth2"
+        }
+      }
+    },
+    {
+      "id": "11111111-1111-4111-8111-111111111120",
+      "name": "Alert Sales Channel in Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [2180, 280],
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C0000000000",
+          "mode": "id"
+        },
+        "text": "={{ `*New Enriched B2B Lead:* ${$json.company_name} (${$json.domain})\\n• *Email:* ${$json.primary_email} | *Phone:* ${$json.primary_phone || 'N/A'}\\n• *Leader:* ${$json.decision_maker || 'Not listed'}\\n• *ICP Fit:* ${$json.icp_fit_summary}` }}",
+        "otherOptions": {}
+      },
+      "credentials": {
+        "slackApi": {
+          "id": "YOUR_SLACK_CREDENTIAL",
+          "name": "Slack Account"
+        }
+      }
+    },
+    {
+      "id": "11111111-1111-4111-8111-111111111121",
+      "name": "Log Phone & LinkedIn Leads Tab",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [1940, 500],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Phone & Social Queue",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Company": "={{ $json.company_name }}",
+            "Domain": "={{ $json.domain }}",
+            "Phone": "={{ $json.primary_phone }}",
+            "Decision Maker": "={{ $json.decision_maker }}",
+            "LinkedIn": "={{ $json.linkedin_url }}",
+            "ICP Fit Summary": "={{ $json.icp_fit_summary }}",
+            "Address": "={{ $json.maps_address }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL",
+          "name": "Google Sheets OAuth2"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Weekly Monday 8am Trigger": {
+      "main": [
+        [
+          {
+            "node": "Configure Territory & ICP Target",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configure Territory & ICP Target": {
+      "main": [
+        [
+          {
+            "node": "Scrape Google Maps Businesses via Apify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Scrape Google Maps Businesses via Apify": {
+      "main": [
+        [
+          {
+            "node": "Deduplicate & Filter Company Domains",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deduplicate & Filter Company Domains": {
+      "main": [
+        [
+          {
+            "node": "Any Company Websites Found?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any Company Websites Found?": {
+      "main": [
+        [
+          {
+            "node": "Enrich Contacts & AI ICP Fit via Apify",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Enrich Contacts & AI ICP Fit via Apify": {
+      "main": [
+        [
+          {
+            "node": "Merge Maps Metadata & Score Lead Tier",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Maps Metadata & Score Lead Tier": {
+      "main": [
+        [
+          {
+            "node": "Has Verified Contact Email?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Verified Contact Email?": {
+      "main": [
+        [
+          {
+            "node": "Append Qualified Email Leads to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Phone & LinkedIn Leads Tab",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append Qualified Email Leads to Google Sheets": {
+      "main": [
+        [
+          {
+            "node": "Alert Sales Channel in Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

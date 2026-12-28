@@ -61,6 +61,13 @@ All 9 workflow JSON templates in [`workflows/`](./workflows/) use only built-in 
    - `08-us-healthcare-npi-clinic-decision-maker-leads.json`
    - `09-fda-510k-medical-device-and-recall-monitor.json`
 
+### Full-Canvas Annotated `Apify + Google Sheets + Slack` Pipelines (`creator-hub/`)
+
+Looking for complete multi-step GTM & research pipelines with native `n8n` credentials (`HTTP Header Auth`, `Google Sheets OAuth2`, `Slack API`), conditional `IF` routing, and canvas setup Sticky Notes? Import any workflow from [`creator-hub/`](./creator-hub/):
+- [`01-google-maps-apify-ai-lead-enricher-sheets-slack.json`](./creator-hub/01-google-maps-apify-ai-lead-enricher-sheets-slack.json) — Scrape local territories from Google Maps, filter unique company websites, enrich verified contacts/socials/leadership/ICP fit via `humdinger/smb-website-contact-ai-lead-enricher`, and route Tier-1 email leads to Google Sheets + Slack.
+- [`02-dual-source-federal-and-990-foundation-grant-radar.json`](./creator-hub/02-dual-source-federal-and-990-foundation-grant-radar.json) — Unify live US federal grants (`humdinger/us-federal-grants-contracts-ai-bid-enricher`) + 1.8M+ IRS 990-PF foundation grantmakers (`humdinger/us-nonprofit-990-foundation-grantmaker-finder`) into one Google Sheets + Slack funding radar.
+- [`03-weekly-us-patent-prior-art-competitor-watch-sheets-slack.json`](./creator-hub/03-weekly-us-patent-prior-art-competitor-watch-sheets-slack.json) — Screen `500,000` top-cited US utility patents (`humdinger/us-patent-prior-art-ai-search`) against your R&D invention description weekly, archive to Google Sheets, and alert Slack on high-overlap filings.
+
 ---
 
 ## 3. Python & Node.js SDK Quickstarts (`examples/`)

@@ -1,0 +1,373 @@
+{
+  "name": "Monitor US federal grants and IRS 990 private foundations via Apify with Google Sheets & Slack alerts",
+  "nodes": [
+    {
+      "id": "22222222-2222-4222-8222-222222222201",
+      "name": "Workflow Overview & Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-460, 80],
+      "parameters": {
+        "width": 500,
+        "height": 640,
+        "content": "## Dual-Source US Federal & Private Foundation Grant Radar (Apify + Sheets + Slack)\n\n### How it works\nNonprofits, research labs, universities, and deep-tech startups often miss funding because public federal grants and private philanthropic foundations live in completely separate databases. Every Monday morning, this workflow runs a unified grant-discovery pass using two specialized Apify Actors: **US Federal Grants & Contracts AI Bid Enricher** (`humdinger/us-federal-grants-contracts-ai-bid-enricher`) for live Grants.gov and Federal Register notices, and **US Nonprofit 990 & Foundation Grantmaker Finder** (`humdinger/us-nonprofit-990-foundation-grantmaker-finder`) across 1.8M+ IRS tax-exempt filings and 181k+ Form 990-PF grantmakers. A normalization Code node unifies both streams into one funding schema, and an `IF` node routes high-priority opportunities to Slack while archiving all matched funders to Google Sheets.\n\n### Setup\n1. Create an **HTTP Header Auth** credential named `Apify API Header Auth` (`Authorization: Bearer YOUR_APIFY_TOKEN`) and attach it to both Apify HTTP Request nodes.\n2. Connect **Google Sheets OAuth2** and set `YOUR_GOOGLE_SHEET_ID` (with a `Grant Pipeline` tab).\n3. Connect **Slack API** and select your grants or capture channel.\n\n### Customization\nUpdate **Set Mission & Grant Filters** with your organization's mission, focus keywords, target US state, and minimum foundation asset floor."
+      }
+    },
+    {
+      "id": "22222222-2222-4222-8222-222222222202",
+      "name": "Section 1 Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [120, 80],
+      "parameters": {
+        "color": 5,
+        "width": 680,
+        "height": 180,
+        "content": "### 1. Mission Profile & Federal Grants Discovery\nDefines your organization's mission and capability profile once, then queries live US federal funding opportunities across Grants.gov and the Federal Register with AI bid-fit and eligibility extraction."
+      }
+    },
+    {
+      "id": "22222222-2222-4222-8222-222222222203",
+      "name": "Section 2 Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [860, 80],
+      "parameters": {
+        "color": 4,
+        "width": 540,
+        "height": 180,
+        "content": "### 2. IRS Form 990-PF Foundation Discovery & Merge\nSearches 181,000+ active US private grantmaking foundations with ProPublica Form 990 PDF links and unifies federal notices + private foundations into a single CRM-ready funding table."
+      }
+    },
+    {
+      "id": "22222222-2222-4222-8222-222222222204",
+      "name": "Section 3 Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [1460, 80],
+      "parameters": {
+        "color": 6,
+        "width": 640,
+        "height": 180,
+        "content": "### 3. Grant Pipeline Logging & High-Priority Alerts\nLogs every matched federal notice and private foundation into Google Sheets, then sends immediate Slack alerts for active federal deadlines and major `$1M+` grantmaking foundations."
+      }
+    },
+    {
+      "id": "22222222-2222-4222-8222-222222222211",
+      "name": "Weekly Funding Radar Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [140, 360],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [1],
+              "triggerAtHour": 7,
+              "triggerAtMinute": 30
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "22222222-2222-4222-8222-222222222212",
+      "name": "Set Mission & Grant Filters",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [360, 360],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "g-kw",
+              "name": "focusKeyword",
+              "value": "stem education workforce",
+              "type": "string"
+            },
+            {
+              "id": "g-mission",
+              "name": "organizationMission",
+              "value": "501(c)(3) nonprofit delivering robotics, AI literacy, and technical apprenticeships for underserved high school students",
+              "type": "string"
+            },
+            {
+              "id": "g-state",
+              "name": "foundationState",
+              "value": "CA",
+              "type": "string"
+            },
+            {
+              "id": "g-assets",
+              "name": "minFoundationAssetsUsd",
+              "value": 1000000,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "22222222-2222-4222-8222-222222222213",
+      "name": "Fetch Live US Federal Grants via Apify",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [600, 360],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/humdinger~us-federal-grants-contracts-ai-bid-enricher/run-sync-get-dataset-items",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ keyword: $json.focusKeyword, bidderProfile: $json.organizationMission, limit: 5 }) }}",
+        "options": {
+          "timeout": 180000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "APIFY_HEADER_AUTH_CREDENTIAL",
+          "name": "Apify API Header Auth"
+        }
+      }
+    },
+    {
+      "id": "22222222-2222-4222-8222-222222222214",
+      "name": "Search IRS 990 Grantmaking Foundations via Apify",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [880, 360],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/humdinger~us-nonprofit-990-foundation-grantmaker-finder/run-sync-get-dataset-items",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ query: $('Set Mission & Grant Filters').first().json.focusKeyword, applicantMission: $('Set Mission & Grant Filters').first().json.organizationMission, state: $('Set Mission & Grant Filters').first().json.foundationState, onlyGrantmakers: true, minAssets: $('Set Mission & Grant Filters').first().json.minFoundationAssetsUsd, includeLatestFilings: true, limit: 8 }) }}",
+        "options": {
+          "timeout": 180000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "APIFY_HEADER_AUTH_CREDENTIAL",
+          "name": "Apify API Header Auth"
+        }
+      }
+    },
+    {
+      "id": "22222222-2222-4222-8222-222222222215",
+      "name": "Unify Federal Notices & 990 Foundations",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1140, 360],
+      "parameters": {
+        "jsCode": "const unified = [];\n\nfor (const item of $('Fetch Live US Federal Grants via Apify').all()) {\n  const g = item.json;\n  if (!g.notice_id && !g.title) continue;\n  unified.push({\n    json: {\n      funding_channel: 'Federal Grant / Notice',\n      identifier: g.notice_id || '',\n      funder_or_agency: g.agency || 'US Federal Agency',\n      opportunity_title: g.title || '',\n      funding_metric: g.estimated_funding_or_value || 'See notice',\n      deadline_or_period: g.close_date || g.posted_date || '',\n      ai_fit_summary: g.plain_summary || '',\n      outreach_or_eligibility: Array.isArray(g.eligibility_requirements) ? g.eligibility_requirements.join('; ') : '',\n      url: g.url || '',\n      is_high_priority: Boolean(g.close_date),\n    },\n  });\n}\n\nfor (const item of $input.all()) {\n  const f = item.json;\n  if (!f.ein && !f.name) continue;\n  const grantsPaid = Number(f.latest_grants_paid_usd || 0);\n  unified.push({\n    json: {\n      funding_channel: 'Private Foundation (IRS 990-PF)',\n      identifier: f.ein || '',\n      funder_or_agency: `${f.name} (${f.state || 'US'})`,\n      opportunity_title: f.grantmaking_focus_summary || 'Philanthropic Grantmaker',\n      funding_metric: grantsPaid > 0 ? `$${grantsPaid.toLocaleString()} annual grants` : `$${Number(f.asset_amount_usd || 0).toLocaleString()} assets`,\n      deadline_or_period: f.latest_tax_period || 'Rolling LOI',\n      ai_fit_summary: f.mission_alignment_summary || f.grantmaking_focus_summary || '',\n      outreach_or_eligibility: f.recommended_outreach_angle || '',\n      url: f.latest_990_pdf_url || f.propublica_profile_url || '',\n      is_high_priority: grantsPaid >= 1000000 || Number(f.asset_amount_usd || 0) >= 10000000,\n    },\n  });\n}\n\nreturn unified;"
+      }
+    },
+    {
+      "id": "22222222-2222-4222-8222-222222222216",
+      "name": "Append All Funders to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [1460, 360],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Grant Pipeline",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Channel": "={{ $json.funding_channel }}",
+            "ID or EIN": "={{ $json.identifier }}",
+            "Funder": "={{ $json.funder_or_agency }}",
+            "Focus or Title": "={{ $json.opportunity_title }}",
+            "Funding Scale": "={{ $json.funding_metric }}",
+            "Deadline / Tax Period": "={{ $json.deadline_or_period }}",
+            "AI Fit Summary": "={{ $json.ai_fit_summary }}",
+            "Outreach / Eligibility": "={{ $json.outreach_or_eligibility }}",
+            "Reference URL": "={{ $json.url }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL",
+          "name": "Google Sheets OAuth2"
+        }
+      }
+    },
+    {
+      "id": "22222222-2222-4222-8222-222222222217",
+      "name": "High-Priority Funder or Active Deadline?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1700, 360],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-grant-priority",
+              "leftValue": "={{ $json.is_high_priority }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "22222222-2222-4222-8222-222222222218",
+      "name": "Post Grant Alert to Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [1940, 320],
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C0000000000",
+          "mode": "id"
+        },
+        "text": "={{ `*High-Priority Funding Match [${$json.funding_channel}]:* ${$json.funder_or_agency}\\n• *Scale:* ${$json.funding_metric} | *Date:* ${$json.deadline_or_period}\\n• *Fit:* ${$json.ai_fit_summary}\\n• *Link:* ${$json.url}` }}",
+        "otherOptions": {}
+      },
+      "credentials": {
+        "slackApi": {
+          "id": "YOUR_SLACK_CREDENTIAL",
+          "name": "Slack Account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Weekly Funding Radar Trigger": {
+      "main": [
+        [
+          {
+            "node": "Set Mission & Grant Filters",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Mission & Grant Filters": {
+      "main": [
+        [
+          {
+            "node": "Fetch Live US Federal Grants via Apify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Live US Federal Grants via Apify": {
+      "main": [
+        [
+          {
+            "node": "Search IRS 990 Grantmaking Foundations via Apify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search IRS 990 Grantmaking Foundations via Apify": {
+      "main": [
+        [
+          {
+            "node": "Unify Federal Notices & 990 Foundations",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unify Federal Notices & 990 Foundations": {
+      "main": [
+        [
+          {
+            "node": "Append All Funders to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append All Funders to Google Sheets": {
+      "main": [
+        [
+          {
+            "node": "High-Priority Funder or Active Deadline?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "High-Priority Funder or Active Deadline?": {
+      "main": [
+        [
+          {
+            "node": "Post Grant Alert to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

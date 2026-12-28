@@ -1,0 +1,334 @@
+{
+  "name": "Screen US patent prior art and competitor novelty overlap weekly via Apify into Google Sheets & Slack",
+  "nodes": [
+    {
+      "id": "33333333-3333-4333-8333-333333333301",
+      "name": "Workflow Overview & Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-460, 80],
+      "parameters": {
+        "width": 500,
+        "height": 640,
+        "content": "## Automated US Patent Prior-Art & Competitor IP Watchdog (Apify + Sheets + Slack)\n\n### How it works\nEngineering, R&D, and IP teams need continuous visibility into high-citation US utility patents without manually reading dense USPTO claim language. Every Monday, this workflow runs **US Patent & Prior-Art AI Search** (`humdinger/us-patent-prior-art-ai-search`) on Apify across 500,000 top-cited US utility patents, passing your product's `inventionDescription`, target CPC classification prefix, and minimum filing date. For every matched patent, the Actor returns harmonized assignees, forward citation counts, Google Patents links, plain-English technical summaries, core novelty claims, and a custom `prior_art_overlap_summary`. A scoring Code node flags high-impact citations or direct technical overlap, archives every patent to Google Sheets, and routes high-risk prior-art alerts to your R&D Slack channel.\n\n### Setup\n1. Create an **HTTP Header Auth** credential named `Apify API Header Auth` (`Authorization: Bearer YOUR_APIFY_TOKEN`) and select it in the Apify HTTP Request node.\n2. Connect **Google Sheets OAuth2** and replace `YOUR_GOOGLE_SHEET_ID` (with a `Patent Watchlog` tab).\n3. Connect **Slack API** and select your engineering or IP review channel.\n\n### Customization\nAdjust `query`, `inventionDescription`, `cpcPrefix` (e.g. `H01M` batteries, `G06N` AI/ML, `A61B` MedTech), or `citationAlertThreshold` in **Configure Invention & CPC Scope**."
+      }
+    },
+    {
+      "id": "33333333-3333-4333-8333-333333333302",
+      "name": "Section 1 Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [120, 80],
+      "parameters": {
+        "color": 5,
+        "width": 680,
+        "height": 180,
+        "content": "### 1. Invention Concept & CPC Landscape Query\nDefines your R&D concept, target CPC technology class, and citation threshold, then queries 500,000 top-cited US utility patents via `humdinger/us-patent-prior-art-ai-search`."
+      }
+    },
+    {
+      "id": "33333333-3333-4333-8333-333333333303",
+      "name": "Section 2 Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [860, 80],
+      "parameters": {
+        "color": 4,
+        "width": 520,
+        "height": 180,
+        "content": "### 2. Overlap Risk Scoring & Ledger Archival\nNormalizes assignees, inventors, CPC codes, and forward citation counts, computes a boolean `requires_ip_review` flag, and appends all analyzed patents to Google Sheets."
+      }
+    },
+    {
+      "id": "33333333-3333-4333-8333-333333333304",
+      "name": "Section 3 Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [1440, 80],
+      "parameters": {
+        "color": 6,
+        "width": 620,
+        "height": 180,
+        "content": "### 3. High-Impact Prior-Art Escalation\nFilters for high-citation (`cited_by_count >= threshold`) or high-overlap filings so engineering leads only get pinged in Slack on substantive prior art."
+      }
+    },
+    {
+      "id": "33333333-3333-4333-8333-333333333311",
+      "name": "Weekly R&D Patent Watch Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [140, 360],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [1],
+              "triggerAtHour": 9,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "33333333-3333-4333-8333-333333333312",
+      "name": "Configure Invention & CPC Scope",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [360, 360],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "p-query",
+              "name": "query",
+              "value": "solid state battery electrolyte",
+              "type": "string"
+            },
+            {
+              "id": "p-inv",
+              "name": "inventionDescription",
+              "value": "Ceramic-sulfide solid electrolyte separator suppressing lithium dendrite growth under fast-charging EV conditions",
+              "type": "string"
+            },
+            {
+              "id": "p-cpc",
+              "name": "cpcPrefix",
+              "value": "H01M",
+              "type": "string"
+            },
+            {
+              "id": "p-filed",
+              "name": "filedAfter",
+              "value": 20200101,
+              "type": "number"
+            },
+            {
+              "id": "p-thresh",
+              "name": "citationAlertThreshold",
+              "value": 10,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "33333333-3333-4333-8333-333333333313",
+      "name": "Search & Analyze US Patents via Apify",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [600, 360],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/humdinger~us-patent-prior-art-ai-search/run-sync-get-dataset-items",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ query: $json.query, inventionDescription: $json.inventionDescription, cpcPrefix: $json.cpcPrefix, filedAfter: $json.filedAfter, limit: 8 }) }}",
+        "options": {
+          "timeout": 180000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "APIFY_HEADER_AUTH_CREDENTIAL",
+          "name": "Apify API Header Auth"
+        }
+      }
+    },
+    {
+      "id": "33333333-3333-4333-8333-333333333314",
+      "name": "Score Citation Impact & Overlap Risk",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [900, 360],
+      "parameters": {
+        "jsCode": "const threshold = Number($('Configure Invention & CPC Scope').first().json.citationAlertThreshold ?? 10);\n\nreturn $input.all().map(({ json }) => {\n  const citations = Number(json.cited_by_count || 0);\n  const overlapText = String(json.prior_art_overlap_summary || '');\n  const highOverlap = /high|direct|substantial|strong/i.test(overlapText);\n\n  return {\n    json: {\n      publication_number: json.publication_number || '',\n      title: json.title || '',\n      assignees: Array.isArray(json.assignees) ? json.assignees.join(', ') : '',\n      inventors: Array.isArray(json.inventors) ? json.inventors.slice(0, 4).join(', ') : '',\n      cpc_codes: Array.isArray(json.cpc_codes) ? json.cpc_codes.slice(0, 5).join(', ') : '',\n      filing_date: json.filing_date || '',\n      cited_by_count: citations,\n      plain_technical_summary: json.plain_technical_summary || '',\n      core_novelty_claim: json.core_novelty_claim || '',\n      prior_art_overlap_summary: overlapText,\n      google_patents_url: json.url || '',\n      requires_ip_review: citations >= threshold || highOverlap,\n    },\n  };\n});"
+      }
+    },
+    {
+      "id": "33333333-3333-4333-8333-333333333315",
+      "name": "Archive Prior-Art Patents to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [1160, 360],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Patent Watchlog",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Publication Number": "={{ $json.publication_number }}",
+            "Title": "={{ $json.title }}",
+            "Assignees": "={{ $json.assignees }}",
+            "CPC Codes": "={{ $json.cpc_codes }}",
+            "Filing Date": "={{ $json.filing_date }}",
+            "Citations": "={{ $json.cited_by_count }}",
+            "Core Novelty Claim": "={{ $json.core_novelty_claim }}",
+            "Overlap Analysis": "={{ $json.prior_art_overlap_summary }}",
+            "Google Patents URL": "={{ $json.google_patents_url }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL",
+          "name": "Google Sheets OAuth2"
+        }
+      }
+    },
+    {
+      "id": "33333333-3333-4333-8333-333333333316",
+      "name": "Requires R&D or IP Review?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1480, 360],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-ip-review",
+              "leftValue": "={{ $json.requires_ip_review }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "33333333-3333-4333-8333-333333333317",
+      "name": "Notify R&D Channel in Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [1740, 320],
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "C0000000000",
+          "mode": "id"
+        },
+        "text": "={{ `*Prior-Art Review Flagged:* ${$json.publication_number} — ${$json.title}\\n• *Assignee:* ${$json.assignees || 'Unassigned'} | *Citations:* ${$json.cited_by_count}\\n• *Novelty:* ${$json.core_novelty_claim}\\n• *Overlap:* ${$json.prior_art_overlap_summary}\\n• *Patent:* ${$json.google_patents_url}` }}",
+        "otherOptions": {}
+      },
+      "credentials": {
+        "slackApi": {
+          "id": "YOUR_SLACK_CREDENTIAL",
+          "name": "Slack Account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Weekly R&D Patent Watch Trigger": {
+      "main": [
+        [
+          {
+            "node": "Configure Invention & CPC Scope",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Configure Invention & CPC Scope": {
+      "main": [
+        [
+          {
+            "node": "Search & Analyze US Patents via Apify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search & Analyze US Patents via Apify": {
+      "main": [
+        [
+          {
+            "node": "Score Citation Impact & Overlap Risk",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score Citation Impact & Overlap Risk": {
+      "main": [
+        [
+          {
+            "node": "Archive Prior-Art Patents to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Archive Prior-Art Patents to Google Sheets": {
+      "main": [
+        [
+          {
+            "node": "Requires R&D or IP Review?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Requires R&D or IP Review?": {
+      "main": [
+        [
+          {
+            "node": "Notify R&D Channel in Slack",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
