@@ -1,71 +1,186 @@
 {
-  "name": "Screen US patent prior art and competitor novelty overlap weekly via Apify into Google Sheets & Slack",
+  "name": "Monitor US patent prior art with Apify & OpenAI, triage in Slack, and draft IP counsel memos",
   "nodes": [
     {
-      "id": "33333333-3333-4333-8333-333333333301",
-      "name": "Workflow Overview & Setup",
+      "id": "3313d5b6-0c15-56ab-9ef9-555767db9296",
+      "name": "Note: Workflow Overview & Setup",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
-      "position": [-460, 80],
+      "position": [
+        -580,
+        80
+      ],
       "parameters": {
-        "width": 500,
-        "height": 640,
-        "content": "## Automated US Patent Prior-Art & Competitor IP Watchdog (Apify + Sheets + Slack)\n\n### How it works\nEngineering, R&D, and IP teams need continuous visibility into high-citation US utility patents without manually reading dense USPTO claim language. Every Monday, this workflow runs **US Patent & Prior-Art AI Search** (`humdinger/us-patent-prior-art-ai-search`) on Apify across 500,000 top-cited US utility patents, passing your product's `inventionDescription`, target CPC classification prefix, and minimum filing date. For every matched patent, the Actor returns harmonized assignees, forward citation counts, Google Patents links, plain-English technical summaries, core novelty claims, and a custom `prior_art_overlap_summary`. A scoring Code node flags high-impact citations or direct technical overlap, archives every patent to Google Sheets, and routes high-risk prior-art alerts to your R&D Slack channel.\n\n### Setup\n1. Create an **HTTP Header Auth** credential named `Apify API Header Auth` (`Authorization: Bearer YOUR_APIFY_TOKEN`) and select it in the Apify HTTP Request node.\n2. Connect **Google Sheets OAuth2** and replace `YOUR_GOOGLE_SHEET_ID` (with a `Patent Watchlog` tab).\n3. Connect **Slack API** and select your engineering or IP review channel.\n\n### Customization\nAdjust `query`, `inventionDescription`, `cpcPrefix` (e.g. `H01M` batteries, `G06N` AI/ML, `A61B` MedTech), or `citationAlertThreshold` in **Configure Invention & CPC Scope**."
-      }
-    },
-    {
-      "id": "33333333-3333-4333-8333-333333333302",
-      "name": "Section 1 Note",
-      "type": "n8n-nodes-base.stickyNote",
-      "typeVersion": 1,
-      "position": [120, 80],
-      "parameters": {
-        "color": 5,
-        "width": 680,
-        "height": 180,
-        "content": "### 1. Invention Concept & CPC Landscape Query\nDefines your R&D concept, target CPC technology class, and citation threshold, then queries 500,000 top-cited US utility patents via `humdinger/us-patent-prior-art-ai-search`."
-      }
-    },
-    {
-      "id": "33333333-3333-4333-8333-333333333303",
-      "name": "Section 2 Note",
-      "type": "n8n-nodes-base.stickyNote",
-      "typeVersion": 1,
-      "position": [860, 80],
-      "parameters": {
-        "color": 4,
         "width": 520,
-        "height": 180,
-        "content": "### 2. Overlap Risk Scoring & Ledger Archival\nNormalizes assignees, inventors, CPC codes, and forward citation counts, computes a boolean `requires_ip_review` flag, and appends all analyzed patents to Google Sheets."
+        "height": 780,
+        "content": "## Automated US Patent Prior-Art Watchdog, OpenAI Claim Triage & Counsel Drafts\n\n### How it works\nR&D and IP teams need continuous freedom-to-operate visibility without reading hundreds of raw USPTO filings by hand. This workflow launches **US Patent & Prior-Art AI Search** (`humdinger/us-patent-prior-art-ai-search`) asynchronously across `500,000` top-cited US utility patents, polls until completion with a strict `maxPollAttempts` guard, and deduplicates publications against both **Google Sheets** and `$getWorkflowStaticData`. Unseen patents undergo citation-velocity pre-scoring plus batched **OpenAI Structured Output** claim-conflict analysis, upsert cleanly via `appendOrUpdate`, pause **Hot** overlap filings in Slack (`sendAndWait` **Escalate Counsel Memo / Dismiss**) to create **Gmail patent-counsel review drafts**, and run a Friday IP rollup plus **Error Trigger** alerting.\n\n### Setup\n1. Configure **HTTP Header Auth** (`Authorization: Bearer YOUR_APIFY_TOKEN`) on the Apify HTTP nodes.\n2. Connect **Google Sheets OAuth2**, **OpenAI**, **Slack**, and **Gmail OAuth2** credentials.\n3. Set `googleSheetId`, `sheetTab`, `slackChannelId`, `ipCounselEmail`, and `digestEmail` in **Config**.\n\n### Customization\nAdjust `query`, `inventionDescription`, `cpcPrefix` (e.g. `H01M`, `G06N`, `A61B`), and `filedAfter` in **Config**."
       }
     },
     {
-      "id": "33333333-3333-4333-8333-333333333304",
-      "name": "Section 3 Note",
+      "id": "e4a82dbe-453e-5c2e-9bdb-73cf7ce4f25e",
+      "name": "Note: 1. Multi-Trigger & R&D Scope",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
-      "position": [1440, 80],
+      "position": [
+        20,
+        80
+      ],
       "parameters": {
-        "color": 6,
-        "width": 620,
-        "height": 180,
-        "content": "### 3. High-Impact Prior-Art Escalation\nFilters for high-citation (`cited_by_count >= threshold`) or high-overlap filings so engineering leads only get pinged in Slack on substantive prior art."
+        "width": 640,
+        "height": 190,
+        "content": "### 1. Multi-Trigger Entry & Invention Scope\nRuns Monday prior-art sweeps, on-demand R&D checks, and Friday IP rollups from a single **Config** definition.",
+        "color": 5
       }
     },
     {
-      "id": "33333333-3333-4333-8333-333333333311",
-      "name": "Weekly R&D Patent Watch Trigger",
+      "id": "9d75db2b-57a8-5d70-9f25-a395060532eb",
+      "name": "Note: 2. Watchlog Read & Async Patent Poll",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        720,
+        80
+      ],
+      "parameters": {
+        "width": 1540,
+        "height": 190,
+        "content": "### 2. Watchlog Lookup & Async 500k USPTO Patent Polling\nReads tracked `publicationNumber` rows (`alwaysOutputData: true`) and polls `humdinger/us-patent-prior-art-ai-search`.",
+        "color": 4
+      }
+    },
+    {
+      "id": "9145b3df-2601-5963-84d2-f3997492fc48",
+      "name": "Note: 3. 2-Layer Publication Deduplication",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2300,
+        80
+      ],
+      "parameters": {
+        "width": 440,
+        "height": 190,
+        "content": "### 3. Two-Layer Publication Dedupe\nSkips patents already logged in Google Sheets or workflow static memory.",
+        "color": 3
+      }
+    },
+    {
+      "id": "ba00d1f3-9e9e-595e-963b-d37e66d6bb37",
+      "name": "Note: 4. Citation Velocity + AI Claim Triage",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2780,
+        80
+      ],
+      "parameters": {
+        "width": 740,
+        "height": 190,
+        "content": "### 4. Citation Pre-Score & Structured Claim-Conflict Triage\nScores citation impact + CPC overlap, then generates structured claim-conflict & design-around memos via OpenAI.",
+        "color": 6
+      }
+    },
+    {
+      "id": "42153fa8-546f-5a2b-9705-3481adca982a",
+      "name": "Note: 5. Idempotent Watchlog Upsert & Tiering",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3560,
+        80
+      ],
+      "parameters": {
+        "width": 460,
+        "height": 190,
+        "content": "### 5. Watchlog Upsert & Risk Tiering\nUpserts on `publicationNumber` (`appendOrUpdate`) and splits `Hot`, `Warm`, and `Cold` overlap tiers.",
+        "color": 5
+      }
+    },
+    {
+      "id": "8af0a148-edb2-5d89-b97a-0372f0caf766",
+      "name": "Note: 6. Slack IP Gate & Counsel Gmail Draft",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        4060,
+        80
+      ],
+      "parameters": {
+        "width": 1380,
+        "height": 190,
+        "content": "### 6. Human-in-the-Loop R&D Review -> Patent Counsel Gmail Draft\nPauses Hot prior-art hits in Slack (`Create Counsel Memo` / `Dismiss`), updates Sheets, and drafts a counsel memo in Gmail.",
+        "color": 4
+      }
+    },
+    {
+      "id": "953539d7-720e-536a-8e0a-ae50d3ab4523",
+      "name": "Note: 7. Warm R&D Digest & Cold Log",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        4060,
+        760
+      ],
+      "parameters": {
+        "width": 620,
+        "height": 160,
+        "content": "### 7. Warm R&D Watch Digest & Cold Archive\nSends one consolidated HTML watch digest for adjacent filings while archiving low-overlap patents in Sheets.",
+        "color": 2
+      }
+    },
+    {
+      "id": "5c0ef50d-b431-5a59-a5b7-0029f7e89217",
+      "name": "Note: 8. Weekly IP Landscape Rollup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        720,
+        880
+      ],
+      "parameters": {
+        "width": 760,
+        "height": 160,
+        "content": "### 8. Friday IP Landscape Rollup\nEmails weekly prior-art review metrics and escalated filings to R&D leadership.",
+        "color": 6
+      }
+    },
+    {
+      "id": "0ed019b0-39ad-53aa-afb3-51453e859ea9",
+      "name": "Note: 9. Error Trigger Incident Lane",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        20,
+        1320
+      ],
+      "parameters": {
+        "width": 760,
+        "height": 160,
+        "content": "### 9. Dedicated Error Trigger & Ops Alerting\nPosts immediate diagnostics to Slack if an execution fails.",
+        "color": 7
+      }
+    },
+    {
+      "id": "50e2dd31-a1af-5e5b-ac77-42f6122417cc",
+      "name": "Scheduled Discovery Trigger",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [140, 360],
+      "position": [
+        40,
+        320
+      ],
+      "notesInFlow": true,
+      "notes": "Runs automated discovery & enrichment on Monday mornings.",
       "parameters": {
         "rule": {
           "interval": [
             {
               "field": "weeks",
               "weeksInterval": 1,
-              "triggerAtDay": [1],
-              "triggerAtHour": 9,
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 8,
               "triggerAtMinute": 0
             }
           ]
@@ -73,16 +188,61 @@
       }
     },
     {
-      "id": "33333333-3333-4333-8333-333333333312",
-      "name": "Configure Invention & CPC Scope",
+      "id": "f2462715-75a6-5dce-887d-429ffb0708e2",
+      "name": "Run Manually",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        40,
+        480
+      ],
+      "notesInFlow": true,
+      "notes": "One-click manual test execution using Config parameters.",
+      "parameters": {}
+    },
+    {
+      "id": "c9b70a0d-89fb-57a6-89d1-32c04db34c0a",
+      "name": "Weekly Executive Report Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        40,
+        640
+      ],
+      "notesInFlow": true,
+      "notes": "Fires Friday 4pm to email an HTML executive pipeline rollup.",
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [
+                5
+              ],
+              "triggerAtHour": 16,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "1ce0d19a-f8b1-5a10-904b-30b99b1cbf70",
+      "name": "Config",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
-      "position": [360, 360],
+      "position": [
+        280,
+        480
+      ],
+      "notesInFlow": true,
+      "notes": "Single source of truth for search filters, Sheet IDs, and thresholds.",
       "parameters": {
         "assignments": {
           "assignments": [
             {
-              "id": "p-query",
+              "id": "p-q",
               "name": "query",
               "value": "solid state battery electrolyte",
               "type": "string"
@@ -90,7 +250,7 @@
             {
               "id": "p-inv",
               "name": "inventionDescription",
-              "value": "Ceramic-sulfide solid electrolyte separator suppressing lithium dendrite growth under fast-charging EV conditions",
+              "value": "Ceramic-sulfide solid electrolyte separator suppressing lithium dendrite growth under fast-charging EV conditions.",
               "type": "string"
             },
             {
@@ -100,16 +260,64 @@
               "type": "string"
             },
             {
-              "id": "p-filed",
+              "id": "p-fa",
               "name": "filedAfter",
               "value": 20200101,
               "type": "number"
             },
             {
-              "id": "p-thresh",
+              "id": "p-cit",
               "name": "citationAlertThreshold",
               "value": 10,
               "type": "number"
+            },
+            {
+              "id": "p-poll",
+              "name": "maxPollAttempts",
+              "value": 24,
+              "type": "number"
+            },
+            {
+              "id": "p-hot",
+              "name": "hotThreshold",
+              "value": 72,
+              "type": "number"
+            },
+            {
+              "id": "p-warm",
+              "name": "warmThreshold",
+              "value": 48,
+              "type": "number"
+            },
+            {
+              "id": "p-sheet",
+              "name": "googleSheetId",
+              "value": "YOUR_GOOGLE_SHEET_ID",
+              "type": "string"
+            },
+            {
+              "id": "p-tab",
+              "name": "sheetTab",
+              "value": "Patent Watchlog",
+              "type": "string"
+            },
+            {
+              "id": "p-slack",
+              "name": "slackChannelId",
+              "value": "C0000000000",
+              "type": "string"
+            },
+            {
+              "id": "p-ip",
+              "name": "ipCounselEmail",
+              "value": "ip-review@yourcompany.com",
+              "type": "string"
+            },
+            {
+              "id": "p-dig",
+              "name": "digestEmail",
+              "value": "rd-leads@yourcompany.com",
+              "type": "string"
             }
           ]
         },
@@ -117,14 +325,90 @@
       }
     },
     {
-      "id": "33333333-3333-4333-8333-333333333313",
-      "name": "Search & Analyze US Patents via Apify",
+      "id": "2653ee17-aa2c-514c-a6dc-59b5c3eb4cae",
+      "name": "Discovery Run or Weekly Report?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        500,
+        480
+      ],
+      "notesInFlow": true,
+      "notes": "Routes weekly rollup runs to reporting; others run discovery.",
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "leftValue": "",
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "2e66d67d-c9dc-5537-a4f9-93ae744ed842",
+              "leftValue": "={{ $('Weekly Executive Report Trigger').isExecuted }}",
+              "rightValue": false,
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "6df60c24-28da-54ab-8e66-81f942b265c1",
+      "name": "Read Existing Sheet Rows",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        740,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Loads existing keys so previously processed rows are skipped.",
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config').first().json.googleSheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('Config').first().json.sheetTab }}"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL",
+          "name": "Google Sheets OAuth2"
+        }
+      },
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3
+    },
+    {
+      "id": "5f4b1f24-5a91-5546-8fa9-4a0ac345503b",
+      "name": "Start USPTO Patents Run",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [600, 360],
+      "position": [
+        960,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Start humdinger~us-patent-prior-art-ai-search asynchronously via Apify /runs API.",
       "parameters": {
         "method": "POST",
-        "url": "https://api.apify.com/v2/acts/humdinger~us-patent-prior-art-ai-search/run-sync-get-dataset-items",
+        "url": "https://api.apify.com/v2/acts/humdinger~us-patent-prior-art-ai-search/runs",
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "httpHeaderAuth",
         "sendHeaders": true,
@@ -138,9 +422,9 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ query: $json.query, inventionDescription: $json.inventionDescription, cpcPrefix: $json.cpcPrefix, filedAfter: $json.filedAfter, limit: 8 }) }}",
+        "jsonBody": "={{ JSON.stringify({ query: $('Config').first().json.query, inventionDescription: $('Config').first().json.inventionDescription, cpcPrefix: $('Config').first().json.cpcPrefix, filedAfter: $('Config').first().json.filedAfter, limit: 10 }) }}",
         "options": {
-          "timeout": 180000
+          "timeout": 60000
         }
       },
       "credentials": {
@@ -148,51 +432,553 @@
           "id": "APIFY_HEADER_AUTH_CREDENTIAL",
           "name": "Apify API Header Auth"
         }
-      }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
     },
     {
-      "id": "33333333-3333-4333-8333-333333333314",
-      "name": "Score Citation Impact & Overlap Risk",
+      "id": "2f6a8bbd-9bdb-5e8c-b066-d42ef1397d7d",
+      "name": "Wait Before Polling USPTO Patents",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1180,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Pause between status checks to avoid rate-limiting Apify.",
+      "parameters": {
+        "amount": 5,
+        "unit": "seconds"
+      },
+      "webhookId": "4063ec3a-d4b8-5407-abba-58d43ccc89ee"
+    },
+    {
+      "id": "b5f7eb60-7d26-5c4a-8cf9-3985666a8f5e",
+      "name": "Get USPTO Patents Run Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1400,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Fetch current Actor run state and defaultDatasetId.",
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.apify.com/v2/actor-runs/{{ $json.runId || $json.data.id }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "APIFY_HEADER_AUTH_CREDENTIAL",
+          "name": "Apify API Header Auth"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "f9026969-4c8f-5500-988e-1687799a352f",
+      "name": "Check USPTO Patents Poll & Timeout",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [900, 360],
+      "position": [
+        1620,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Increment pollAttempt and enforce maxPollAttempts ceiling.",
       "parameters": {
-        "jsCode": "const threshold = Number($('Configure Invention & CPC Scope').first().json.citationAlertThreshold ?? 10);\n\nreturn $input.all().map(({ json }) => {\n  const citations = Number(json.cited_by_count || 0);\n  const overlapText = String(json.prior_art_overlap_summary || '');\n  const highOverlap = /high|direct|substantial|strong/i.test(overlapText);\n\n  return {\n    json: {\n      publication_number: json.publication_number || '',\n      title: json.title || '',\n      assignees: Array.isArray(json.assignees) ? json.assignees.join(', ') : '',\n      inventors: Array.isArray(json.inventors) ? json.inventors.slice(0, 4).join(', ') : '',\n      cpc_codes: Array.isArray(json.cpc_codes) ? json.cpc_codes.slice(0, 5).join(', ') : '',\n      filing_date: json.filing_date || '',\n      cited_by_count: citations,\n      plain_technical_summary: json.plain_technical_summary || '',\n      core_novelty_claim: json.core_novelty_claim || '',\n      prior_art_overlap_summary: overlapText,\n      google_patents_url: json.url || '',\n      requires_ip_review: citations >= threshold || highOverlap,\n    },\n  };\n});"
+        "jsCode": "const pollStore = $getWorkflowStaticData('node');\nconst waitItems = $('Wait Before Polling USPTO Patents').all();\nconst prev = waitItems[waitItems.length - 1]?.json || {};\nconst runData = $json.data || $json;\nconst runId = String(runData.id || prev.runId || prev.data?.id || '');\nconst datasetId = String(\n  runData.defaultDatasetId || prev.datasetId || prev.data?.defaultDatasetId || ''\n);\nconst status = String(runData.status || 'UNKNOWN').toUpperCase();\nconst attemptKey = `${$execution.id}:${runId || 'pending'}`;\nconst pollAttempt = Math.max(Number(prev.pollAttempt || 0), Number(pollStore[attemptKey] || 0)) + 1;\npollStore[attemptKey] = pollAttempt;\nconst storeKeys = Object.keys(pollStore);\nif (storeKeys.length > 50) {\n  for (const oldKey of storeKeys.slice(0, storeKeys.length - 50)) delete pollStore[oldKey];\n}\nconst maxPollAttempts = Number($('Config').first().json.maxPollAttempts || 24);\nlet route = 'running';\nif (status === 'SUCCEEDED') {\n  route = 'succeeded';\n} else if (\n  ['FAILED', 'ABORTED', 'TIMED-OUT'].includes(status) ||\n  pollAttempt >= maxPollAttempts\n) {\n  route = 'failed';\n}\nreturn [{ json: { runId, datasetId, status, pollAttempt, maxPollAttempts, route } }];"
       }
     },
     {
-      "id": "33333333-3333-4333-8333-333333333315",
-      "name": "Archive Prior-Art Patents to Google Sheets",
+      "id": "52479f1a-227d-5e4d-a305-77ed9ef911dd",
+      "name": "Route USPTO Patents Status",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1840,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Succeeded -> dataset, Failed/Timeout -> error, Running -> wait.",
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "Succeeded",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "version": 2,
+                  "leftValue": "",
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "bf660973-7045-59d9-a085-5c53ec3c7e88",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "succeeded",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "Failed",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "version": 2,
+                  "leftValue": "",
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "61203bd5-60f8-5e99-ba1d-71c33eddb49c",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "failed",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "Still running",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "version": 2,
+                  "leftValue": "",
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "c4311ee3-94a0-5bd4-827b-7636ab24990d",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "running",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "caadbe89-ad5d-59ab-8417-bdee0de24779",
+      "name": "Stop: USPTO Patents Failed",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        2060,
+        540
+      ],
+      "notesInFlow": true,
+      "notes": "Raise explicit execution error so Error Trigger alerts Ops.",
+      "parameters": {
+        "errorMessage": "=Apify USPTO Patents run {{ $json.runId }} failed or exceeded {{ $json.maxPollAttempts }} polls (last status: {{ $json.status }})."
+      }
+    },
+    {
+      "id": "216fdff4-2e89-5ae6-9b77-ad337f4b9744",
+      "name": "Fetch USPTO Patents Dataset",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2060,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Download clean dataset items from completed Apify run.",
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.apify.com/v2/datasets/{{ $json.datasetId }}/items?clean=true",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "APIFY_HEADER_AUTH_CREDENTIAL",
+          "name": "Apify API Header Auth"
+        }
+      },
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "id": "6ec4bdd1-526b-5685-8bd4-1320471e5dda",
+      "name": "Deduplicate Publications vs Watchlog",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2320,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Filters out USPTO publication numbers already stored in Sheets or memory.",
+      "parameters": {
+        "jsCode": "const existingPubs = new Set(\n  $('Read Existing Sheet Rows').all()\n    .map((r) => String(r.json.publicationNumber || '').trim().toUpperCase())\n    .filter(Boolean)\n);\nconst staticData = $getWorkflowStaticData('global');\nconst memList = Array.isArray(staticData.seenPatents) ? staticData.seenPatents : [];\nconst memSet = new Set(memList);\nconst batchSeen = new Set();\nconst fresh = [];\n\nfor (const item of $input.all()) {\n  const p = item.json || {};\n  const pub = String(p.publication_number || '').trim().toUpperCase();\n  if (!pub || existingPubs.has(pub) || memSet.has(pub) || batchSeen.has(pub)) continue;\n  batchSeen.add(pub);\n  fresh.push({\n    publicationNumber: pub,\n    title: p.title || '',\n    assignees: Array.isArray(p.assignees) ? p.assignees.join(', ') : '',\n    inventors: Array.isArray(p.inventors) ? p.inventors.slice(0, 4).join(', ') : '',\n    cpcCodes: Array.isArray(p.cpc_codes) ? p.cpc_codes.slice(0, 6).join(', ') : '',\n    filingDate: String(p.filing_date || ''),\n    citedByCount: Number(p.cited_by_count || 0),\n    plainSummary: p.plain_technical_summary || '',\n    coreNoveltyClaim: p.core_novelty_claim || '',\n    actorOverlapNotes: p.prior_art_overlap_summary || '',\n    googlePatentsUrl: p.url || '',\n  });\n}\n\nif (fresh.length === 0) {\n  return [{ json: { _empty: true } }];\n}\nstaticData.seenPatents = [...new Set([...memList, ...fresh.map((f) => f.publicationNumber)])].slice(-5000);\nreturn fresh.map((f) => ({ json: { ...f, _empty: false } }));"
+      }
+    },
+    {
+      "id": "25c64160-e798-53b3-8411-14a7c02b3edd",
+      "name": "Any Unseen Records?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2540,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Skips AI analysis when all patents were already reviewed.",
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "leftValue": "",
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "efe5902c-d0cb-5b56-a95c-4dcd8c25b032",
+              "leftValue": "={{ Boolean($json._empty) }}",
+              "rightValue": false,
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "feafb792-174d-50ca-9229-4e83a7ff4b86",
+      "name": "Nothing New Today",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        2760,
+        560
+      ],
+      "notesInFlow": true,
+      "notes": "Clean exit when no unseen patent publications matched.",
+      "parameters": {}
+    },
+    {
+      "id": "d11be89d-a8de-5d2a-ae2e-f85bcd73324b",
+      "name": "Rule-Based Citation & CPC Pre-Score",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2780,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Scores forward citation velocity, CPC prefix match, and overlap keywords.",
+      "parameters": {
+        "jsCode": "const cfg = $('Config').first().json;\nconst targetCpc = String(cfg.cpcPrefix || '').toUpperCase();\nreturn $input.all().map(({ json }) => {\n  let ruleScore = 30;\n  const reasons = [];\n  if (json.citedByCount >= Number(cfg.citationAlertThreshold || 10)) {\n    ruleScore += 30;\n    reasons.push(`${json.citedByCount} forward citations`);\n  }\n  if (targetCpc && String(json.cpcCodes).toUpperCase().includes(targetCpc)) {\n    ruleScore += 20;\n    reasons.push(`matches CPC ${targetCpc}`);\n  }\n  if (/high|direct|substantial|strong/i.test(String(json.actorOverlapNotes))) {\n    ruleScore += 20;\n    reasons.push('direct claim overlap signal');\n  }\n  return {\n    json: {\n      ...json,\n      ruleScore: Math.min(100, ruleScore),\n      ruleReasons: reasons.join(', ') || 'keyword & CPC proximity',\n    },\n  };\n});"
+      }
+    },
+    {
+      "id": "64a9d5c2-c8fb-5b16-bd7c-0989e73a293c",
+      "name": "AI: Qualify & Draft Outreach",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.7,
+      "position": [
+        3020,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Scores fit (0-100) and drafts bespoke 1:1 outreach JSON; errors fall through.",
+      "parameters": {
+        "promptType": "define",
+        "hasOutputParser": true,
+        "batching": {
+          "batchSize": 5,
+          "delayBetweenBatches": 1000
+        },
+        "messages": {
+          "messageValues": [
+            {
+              "type": "SystemMessagePromptTemplate",
+              "message": "You are a technical patent analyst assisting R&D and outside IP counsel. Compare each USPTO patent record against the user's invention description using only facts in the record, score technical overlap (0-100), highlight design-around differentiators, and draft an internal counsel review memo."
+            }
+          ]
+        },
+        "text": "=Target Invention Description:\n{{ $('Config').first().json.inventionDescription }}\n\nRule Pre-Score: {{ $json.ruleScore }}/100 ({{ $json.ruleReasons }})\n\nPatent Record:\n{{ JSON.stringify($json) }}\n\nReturn fitScore (0-100 overlap risk), overlapSummary, designAroundPoints, memoSubject, and memoBody."
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "c47c7c64-7d1d-5c8f-a00d-4b8dea783bb0",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        2940,
+        580
+      ],
+      "notesInFlow": true,
+      "notes": "Default gpt-4o-mini model; swappable for Gemini or Ollama.",
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4o-mini"
+        },
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "credentials": {
+        "openAiApi": {
+          "id": "YOUR_OPENAI_CREDENTIAL",
+          "name": "OpenAI Account"
+        }
+      }
+    },
+    {
+      "id": "22a86020-fb1d-545e-99a1-03a59c1b329e",
+      "name": "Parse Structured Verdict (JSON)",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [
+        3160,
+        580
+      ],
+      "notesInFlow": true,
+      "notes": "Enforces strict JSON schema on fitScore, tier, and draft fields.",
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"fitScore\": 82,\n  \"overlapSummary\": \"High overlap on sulfide separator composition; differs on multi-layer sintering temperature.\",\n  \"designAroundPoints\": [\n    \"Claim 1 requires >85 wt% argyrodite phase\",\n    \"No fast-charge current density claim\"\n  ],\n  \"memoSubject\": \"[Prior-Art Review] US-11424468-B2 \\u2014 Solid Electrolyte Separator Overlap\",\n  \"memoBody\": \"Hi IP Review Team,\\n\\nFlagging US-11424468-B2 for claim-chart differentiation against our fast-charge separator...\"\n}"
+      }
+    },
+    {
+      "id": "2a53b920-75d4-5ab4-888e-5b18a0f376e9",
+      "name": "Merge AI Verdict & Fallback",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3300,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Blends ruleScore + AI score with graceful fallback if LLM failed.",
+      "parameters": {
+        "jsCode": "const cfg = $('Config').first().json;\nconst hotThreshold = Number(cfg.hotThreshold || 72);\nconst warmThreshold = Number(cfg.warmThreshold || 48);\nconst preItems = $('Rule-Based Citation & CPC Pre-Score').all();\nconst aiItems = $input.all();\n\nreturn preItems.map((pre, idx) => {\n  const base = pre.json;\n  const rawAi = aiItems[idx]?.json?.output || aiItems[idx]?.json || {};\n  const hasAi = typeof rawAi.fitScore === 'number' && !Number.isNaN(rawAi.fitScore);\n  const aiScore = hasAi ? Math.max(0, Math.min(100, Math.round(rawAi.fitScore))) : base.ruleScore;\n  const finalScore = Math.round(base.ruleScore * 0.4 + aiScore * 0.6);\n  const tier = finalScore >= hotThreshold ? 'hot' : (finalScore >= warmThreshold ? 'warm' : 'cold');\n  const subject = rawAi.memoSubject || `[IP Prior-Art Review] ${base.publicationNumber} \u2014 ${base.title}`;\n  const body = rawAi.memoBody || `Prior-art review requested for ${base.publicationNumber} (${base.assignees}).\\n\\nURL: ${base.googlePatentsUrl}`;\n  return {\n    json: {\n      ...base,\n      aiScore,\n      finalScore,\n      tier,\n      aiSummary: rawAi.overlapSummary || base.actorOverlapNotes || base.ruleReasons,\n      redFlags: Array.isArray(rawAi.designAroundPoints) ? rawAi.designAroundPoints.join('; ') : '',\n      draftRecipientEmail: String(cfg.ipCounselEmail || cfg.digestEmail || ''),\n      draftSubject: subject,\n      draftHtmlBody: String(body).replace(/\\n/g, '<br/>\\n'),\n      displayTitle: `${base.publicationNumber} \u2014 ${base.title}`,\n      displaySubtitle: `${base.assignees || 'Unassigned'} \u2022 ${base.citedByCount} citations`,\n      reviewStatus: tier === 'hot' ? 'Pending R&D Escalation' : 'Auto-Triaged',\n      firstSeenAt: new Date().toISOString(),\n    },\n  };\n});"
+      }
+    },
+    {
+      "id": "f3e6bead-28d6-5ab2-99bd-459eda5a2ad7",
+      "name": "Upsert Records to Google Sheets",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
-      "position": [1160, 360],
+      "position": [
+        3540,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Idempotent appendOrUpdate matched on publicationNumber (never duplicates).",
       "parameters": {
-        "operation": "append",
+        "operation": "appendOrUpdate",
         "documentId": {
           "__rl": true,
-          "value": "YOUR_GOOGLE_SHEET_ID",
-          "mode": "id"
+          "mode": "id",
+          "value": "={{ $('Config').first().json.googleSheetId }}"
         },
         "sheetName": {
           "__rl": true,
-          "value": "Patent Watchlog",
-          "mode": "name"
+          "mode": "name",
+          "value": "={{ $('Config').first().json.sheetTab }}"
         },
         "columns": {
           "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "publicationNumber"
+          ],
           "value": {
-            "Publication Number": "={{ $json.publication_number }}",
-            "Title": "={{ $json.title }}",
-            "Assignees": "={{ $json.assignees }}",
-            "CPC Codes": "={{ $json.cpc_codes }}",
-            "Filing Date": "={{ $json.filing_date }}",
-            "Citations": "={{ $json.cited_by_count }}",
-            "Core Novelty Claim": "={{ $json.core_novelty_claim }}",
-            "Overlap Analysis": "={{ $json.prior_art_overlap_summary }}",
-            "Google Patents URL": "={{ $json.google_patents_url }}"
+            "publicationNumber": "={{ $json.publicationNumber }}",
+            "tier": "={{ $json.tier }}",
+            "finalScore": "={{ $json.finalScore }}",
+            "title": "={{ $json.title }}",
+            "assignees": "={{ $json.assignees }}",
+            "cpcCodes": "={{ $json.cpcCodes }}",
+            "filingDate": "={{ $json.filingDate }}",
+            "citedByCount": "={{ $json.citedByCount }}",
+            "coreNoveltyClaim": "={{ $json.coreNoveltyClaim }}",
+            "aiSummary": "={{ $json.aiSummary }}",
+            "redFlags": "={{ $json.redFlags }}",
+            "googlePatentsUrl": "={{ $json.googlePatentsUrl }}",
+            "reviewStatus": "={{ $json.reviewStatus }}",
+            "firstSeenAt": "={{ $json.firstSeenAt }}"
           },
-          "matchingColumns": [],
-          "schema": []
+          "schema": [
+            {
+              "id": "publicationNumber",
+              "displayName": "publicationNumber",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tier",
+              "displayName": "tier",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "finalScore",
+              "displayName": "finalScore",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "title",
+              "displayName": "title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "assignees",
+              "displayName": "assignees",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "cpcCodes",
+              "displayName": "cpcCodes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filingDate",
+              "displayName": "filingDate",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "citedByCount",
+              "displayName": "citedByCount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "coreNoveltyClaim",
+              "displayName": "coreNoveltyClaim",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "aiSummary",
+              "displayName": "aiSummary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "redFlags",
+              "displayName": "redFlags",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "googlePatentsUrl",
+              "displayName": "googlePatentsUrl",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reviewStatus",
+              "displayName": "reviewStatus",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "firstSeenAt",
+              "displayName": "firstSeenAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
         },
         "options": {}
       },
@@ -201,53 +987,528 @@
           "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL",
           "name": "Google Sheets OAuth2"
         }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 4000
+    },
+    {
+      "id": "fa416ea1-208f-5bd6-a9f8-f7aac2b5e917",
+      "name": "Route by Priority Tier",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        3780,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Hot -> Slack HITL + Gmail draft, Warm -> HTML digest, Cold -> Sheet only.",
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "Hot",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "version": 2,
+                  "leftValue": "",
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "fee1952b-7213-5818-bc75-ad4e4709e354",
+                    "leftValue": "={{ $json.tier }}",
+                    "rightValue": "hot",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "Warm",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "version": 2,
+                  "leftValue": "",
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "424b37b2-d8e1-5e54-86ee-cd17eba6f3f1",
+                    "leftValue": "={{ $json.tier }}",
+                    "rightValue": "warm",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "Cold",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "version": 2,
+                  "leftValue": "",
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "028e1248-a1d2-5892-a870-acc4b48a2dab",
+                    "leftValue": "={{ $json.tier }}",
+                    "rightValue": "cold",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {}
       }
     },
     {
-      "id": "33333333-3333-4333-8333-333333333316",
-      "name": "Requires R&D or IP Review?",
-      "type": "n8n-nodes-base.if",
+      "id": "4f73d5ce-e94c-552b-a480-8f15b445ea79",
+      "name": "Build Slack Approval Card",
+      "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [1480, 360],
+      "position": [
+        4040,
+        300
+      ],
+      "notesInFlow": true,
+      "notes": "Formats interactive Slack approval brief while preserving draft fields.",
+      "parameters": {
+        "jsCode": "const fullByKey = Object.fromEntries(\n  $('Merge AI Verdict & Fallback').all().map((i) => [String(i.json.publicationNumber || ''), i.json])\n);\nreturn $input.all().map((i) => ({ ...(fullByKey[String(i.json.publicationNumber || '')] || {}), ...i.json })).map((json) => ({\n  json: {\n    ...json,\n    slackMessage:\n      `*High-Overlap Prior-Art Hit (${json.finalScore}/100):* ${json.publicationNumber} \u2014 ${json.title}\\n` +\n      `\u2022 *Assignee:* ${json.assignees || 'Individual'} | *Citations:* ${json.citedByCount} | *CPC:* ${json.cpcCodes}\\n` +\n      `\u2022 *Claim Conflict:* ${json.aiSummary}\\n` +\n      `\u2022 *Google Patents:* ${json.googlePatentsUrl}`,\n  },\n}));"
+      }
+    },
+    {
+      "id": "e81ffcad-48ef-5e35-b666-7970c3fa3e74",
+      "name": "Slack: Review & Approve Hot Item",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        4280,
+        300
+      ],
+      "notesInFlow": true,
+      "notes": "Human-in-the-loop gate: waits up to 24h for Approve or Dismiss.",
+      "parameters": {
+        "select": "channel",
+        "operation": "sendAndWait",
+        "channelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config').first().json.slackChannelId }}"
+        },
+        "message": "={{ $json.slackMessage }}",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double",
+            "approveLabel": "Create Counsel Memo",
+            "disapproveLabel": "Dismiss"
+          }
+        },
+        "options": {
+          "limitWaitTime": {
+            "values": {
+              "limitType": "afterTimeInterval",
+              "resumeAmount": 24,
+              "resumeUnit": "hours"
+            }
+          }
+        }
+      },
+      "credentials": {
+        "slackApi": {
+          "id": "YOUR_SLACK_CREDENTIAL",
+          "name": "Slack Account"
+        }
+      },
+      "webhookId": "898ea755-ac74-5e93-801a-4c79e10e94ac"
+    },
+    {
+      "id": "43f23e2e-7d30-5d70-93ab-c9c401932c09",
+      "name": "Record Human Review Decision",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4520,
+        300
+      ],
+      "notesInFlow": true,
+      "notes": "Restores lead/item context and stamps reviewStatus + timestamp.",
+      "parameters": {
+        "jsCode": "const cardItem = $('Build Slack Approval Card').item?.json || $('Build Slack Approval Card').first().json;\nconst approved = Boolean($json.data?.approved);\nreturn [{\n  json: {\n    ...cardItem,\n    approved,\n    reviewStatus: approved ? 'Approved - Draft Created' : 'Dismissed in Slack',\n    reviewedAt: new Date().toISOString(),\n  },\n}];"
+      }
+    },
+    {
+      "id": "cdb71906-2973-553e-9831-923a5bf73748",
+      "name": "Save Review Decision to Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        4740,
+        300
+      ],
+      "notesInFlow": true,
+      "notes": "Writes Approved or Dismissed status back to the matching Sheet row.",
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config').first().json.googleSheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('Config').first().json.sheetTab }}"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "publicationNumber"
+          ],
+          "value": {
+            "publicationNumber": "={{ $json.publicationNumber }}",
+            "reviewStatus": "={{ $json.reviewStatus }}",
+            "reviewedAt": "={{ $json.reviewedAt }}"
+          },
+          "schema": [
+            {
+              "id": "publicationNumber",
+              "displayName": "publicationNumber",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reviewStatus",
+              "displayName": "reviewStatus",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reviewedAt",
+              "displayName": "reviewedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL",
+          "name": "Google Sheets OAuth2"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 4000
+    },
+    {
+      "id": "b479f4e8-86ff-51ec-bf50-0b2ef3a681d8",
+      "name": "Approved for Gmail Draft?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4960,
+        300
+      ],
+      "notesInFlow": true,
+      "notes": "Creates a Gmail draft only when approved and recipient email exists.",
       "parameters": {
         "conditions": {
           "options": {
-            "caseSensitive": true,
+            "version": 2,
             "leftValue": "",
-            "typeValidation": "strict",
-            "version": 2
+            "caseSensitive": true,
+            "typeValidation": "strict"
           },
+          "combinator": "and",
           "conditions": [
             {
-              "id": "cond-ip-review",
-              "leftValue": "={{ $json.requires_ip_review }}",
+              "id": "cc18fd3c-a15f-5a61-adf0-69b8d258254a",
+              "leftValue": "={{ $json.approved }}",
               "rightValue": true,
               "operator": {
                 "type": "boolean",
                 "operation": "true",
                 "singleValue": true
               }
+            },
+            {
+              "id": "90cb1526-7f5a-568d-b0fc-aea3147241c0",
+              "leftValue": "={{ $json.draftRecipientEmail }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
             }
-          ],
-          "combinator": "and"
+          ]
         },
         "options": {}
       }
     },
     {
-      "id": "33333333-3333-4333-8333-333333333317",
-      "name": "Notify R&D Channel in Slack",
-      "type": "n8n-nodes-base.slack",
+      "id": "41e2c8f0-20f3-5688-9c18-847cb4874abd",
+      "name": "Gmail: Create Patent Counsel Review Draft",
+      "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.2,
-      "position": [1740, 320],
+      "position": [
+        5200,
+        240
+      ],
+      "notesInFlow": true,
+      "notes": "Creates a ready-to-review HTML Gmail draft addressed via options.sendTo.",
+      "parameters": {
+        "resource": "draft",
+        "subject": "={{ $json.draftSubject }}",
+        "emailType": "html",
+        "message": "={{ $json.draftHtmlBody }}",
+        "options": {
+          "sendTo": "={{ $json.draftRecipientEmail }}"
+        }
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "YOUR_GMAIL_CREDENTIAL",
+          "name": "Gmail OAuth2"
+        }
+      },
+      "webhookId": "03a1fad3-886d-5801-a94f-56bf0cc4f4ce",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 4000
+    },
+    {
+      "id": "4379ef8c-94c7-5f81-8738-260fc50f135c",
+      "name": "Dismissed or No Recipient Email",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        5200,
+        420
+      ],
+      "notesInFlow": true,
+      "notes": "Ends branch cleanly when dismissed in Slack or email is missing.",
+      "parameters": {}
+    },
+    {
+      "id": "4b2f095c-e49a-57ff-aaec-50e2bae34b0c",
+      "name": "Build Warm HTML Digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4040,
+        960
+      ],
+      "notesInFlow": true,
+      "notes": "Bundles all Warm-tier rows into a single HTML summary table.",
+      "parameters": {
+        "jsCode": "const fullByKey = Object.fromEntries(\n  $('Merge AI Verdict & Fallback').all().map((i) => [String(i.json.publicationNumber || ''), i.json])\n);\nconst items = $input.all().map((i) => ({ ...(fullByKey[String(i.json.publicationNumber || '')] || {}), ...i.json }));\nconst rowsHtml = items.map((r) => (\n  `<tr><td style=\"padding:8px;border:1px solid #ddd;\"><b>${r.displayTitle || ''}</b><br/>` +\n  `<small>${r.displaySubtitle || ''}</small></td>` +\n  `<td style=\"padding:8px;border:1px solid #ddd;\">${r.finalScore ?? ''}</td>` +\n  `<td style=\"padding:8px;border:1px solid #ddd;\">${r.aiSummary || ''}</td></tr>`\n)).join('');\nreturn [{\n  json: {\n    subject: `[Patent Watch] Warm USPTO Prior-Art Digest (${items.length} warm matches)`,\n    html: `<h2>Warm Pipeline Digest (${items.length})</h2>` +\n      `<table style=\"border-collapse:collapse;width:100%;font-family:sans-serif;\">` +\n      `<thead><tr><th>Record</th><th>Score</th><th>Summary</th></tr></thead>` +\n      `<tbody>${rowsHtml}</tbody></table>`,\n  },\n}];"
+      }
+    },
+    {
+      "id": "7976da57-c078-5970-8545-2d19445b442d",
+      "name": "Gmail: Send Warm Digest",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        4300,
+        960
+      ],
+      "notesInFlow": true,
+      "notes": "Sends consolidated Warm digest to digestEmail without Slack noise.",
+      "parameters": {
+        "sendTo": "={{ $('Config').first().json.digestEmail }}",
+        "subject": "={{ $json.subject }}",
+        "emailType": "html",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "YOUR_GMAIL_CREDENTIAL",
+          "name": "Gmail OAuth2"
+        }
+      },
+      "webhookId": "f7badf02-7f53-548f-8c89-efb1fe7dc79a",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 4000
+    },
+    {
+      "id": "0a552d13-ddd3-51e8-a8af-34d97750972c",
+      "name": "Cold: Keep in Sheet Only",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        4040,
+        1140
+      ],
+      "notesInFlow": true,
+      "notes": "Cold records remain searchable in Google Sheets with zero alerts.",
+      "parameters": {}
+    },
+    {
+      "id": "1d4d1854-f2d5-5d98-abcd-8177aed7f066",
+      "name": "Read Sheet Rows for Weekly Report",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        740,
+        1080
+      ],
+      "notesInFlow": true,
+      "notes": "Reads cumulative pipeline rows every Friday for leadership reporting.",
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config').first().json.googleSheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('Config').first().json.sheetTab }}"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL",
+          "name": "Google Sheets OAuth2"
+        }
+      },
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3
+    },
+    {
+      "id": "cffe158f-8d4e-55f5-b95e-35234703d820",
+      "name": "Build Weekly Executive HTML Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1000,
+        1080
+      ],
+      "notesInFlow": true,
+      "notes": "Computes cumulative Hot/Warm/Cold conversion metrics.",
+      "parameters": {
+        "jsCode": "const rows = $input.all().map((r) => r.json).filter((r) => r.publicationNumber);\nconst hot = rows.filter((r) => r.tier === 'hot').length;\nconst warm = rows.filter((r) => r.tier === 'warm').length;\nconst cold = rows.filter((r) => r.tier === 'cold').length;\nconst approved = rows.filter((r) => String(r.reviewStatus || '').startsWith('Approved')).length;\nreturn [{\n  json: {\n    subject: `[Patent Watch] Weekly IP Landscape Rollup \u2014 ${rows.length} tracked (${hot} hot, ${approved} approved)`,\n    html: `<h2>Weekly Executive Pipeline Summary</h2>` +\n      `<ul><li><b>Total Tracked Records:</b> ${rows.length}</li>` +\n      `<li><b>Hot Tier:</b> ${hot} (${approved} approved for Gmail drafts)</li>` +\n      `<li><b>Warm Tier:</b> ${warm}</li>` +\n      `<li><b>Cold Tier:</b> ${cold}</li></ul>`,\n  },\n}];"
+      }
+    },
+    {
+      "id": "499d6ec3-9edf-5da0-8e7f-29b71112390b",
+      "name": "Gmail: Send Weekly Pipeline Report",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1260,
+        1080
+      ],
+      "notesInFlow": true,
+      "notes": "Emails weekly pipeline health summary to digestEmail.",
+      "parameters": {
+        "sendTo": "={{ $('Config').first().json.digestEmail }}",
+        "subject": "={{ $json.subject }}",
+        "emailType": "html",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "YOUR_GMAIL_CREDENTIAL",
+          "name": "Gmail OAuth2"
+        }
+      },
+      "webhookId": "7250ba99-075d-50b8-8e6b-5ee090a94231",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 4000
+    },
+    {
+      "id": "7d6fa61e-9bb3-5a8f-afd9-065587b11fd1",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        40,
+        1520
+      ],
+      "notesInFlow": true,
+      "notes": "Catches failed runs when this workflow is set as its Error Workflow.",
+      "parameters": {}
+    },
+    {
+      "id": "f92c64a3-d714-5a5b-91c4-fb03d4aba8c6",
+      "name": "Format Error Diagnostic Alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        300,
+        1520
+      ],
+      "notesInFlow": true,
+      "notes": "Extracts failing node name, error message, and execution URL.",
+      "parameters": {
+        "jsCode": "const err = $json.execution?.error || {};\nconst wfName = $json.workflow?.name || 'Workflow';\nconst lastNode = $json.execution?.lastNodeExecuted || 'Unknown node';\nconst execUrl = $json.execution?.url || '';\nreturn [{\n  json: {\n    alertText: `*Workflow Incident [${wfName}]*\\n` +\n      `\u2022 *Failed Node:* ${lastNode}\\n` +\n      `\u2022 *Error:* ${err.message || 'Unhandled execution error'}\\n` +\n      `\u2022 *Execution:* ${execUrl || 'See n8n executions log'}`,\n  },\n}];"
+      }
+    },
+    {
+      "id": "b0ed138d-3fe6-5c04-8a98-83f5ad584915",
+      "name": "Slack: Ops Error Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        560,
+        1520
+      ],
+      "notesInFlow": true,
+      "notes": "Posts immediate operational incident alert to #ops-alerts.",
       "parameters": {
         "select": "channel",
         "channelId": {
           "__rl": true,
-          "value": "C0000000000",
-          "mode": "id"
+          "mode": "id",
+          "value": "C0000000000"
         },
-        "text": "={{ `*Prior-Art Review Flagged:* ${$json.publication_number} — ${$json.title}\\n• *Assignee:* ${$json.assignees || 'Unassigned'} | *Citations:* ${$json.cited_by_count}\\n• *Novelty:* ${$json.core_novelty_claim}\\n• *Overlap:* ${$json.prior_art_overlap_summary}\\n• *Patent:* ${$json.google_patents_url}` }}",
+        "text": "={{ $json.alertText }}",
         "otherOptions": {}
       },
       "credentials": {
@@ -259,71 +1520,394 @@
     }
   ],
   "connections": {
-    "Weekly R&D Patent Watch Trigger": {
+    "Scheduled Discovery Trigger": {
       "main": [
         [
           {
-            "node": "Configure Invention & CPC Scope",
+            "node": "Config",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Configure Invention & CPC Scope": {
+    "Run Manually": {
       "main": [
         [
           {
-            "node": "Search & Analyze US Patents via Apify",
+            "node": "Config",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Search & Analyze US Patents via Apify": {
+    "Weekly Executive Report Trigger": {
       "main": [
         [
           {
-            "node": "Score Citation Impact & Overlap Risk",
+            "node": "Config",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Score Citation Impact & Overlap Risk": {
+    "Config": {
       "main": [
         [
           {
-            "node": "Archive Prior-Art Patents to Google Sheets",
+            "node": "Discovery Run or Weekly Report?",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Archive Prior-Art Patents to Google Sheets": {
+    "Discovery Run or Weekly Report?": {
       "main": [
         [
           {
-            "node": "Requires R&D or IP Review?",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Requires R&D or IP Review?": {
-      "main": [
-        [
-          {
-            "node": "Notify R&D Channel in Slack",
+            "node": "Read Existing Sheet Rows",
             "type": "main",
             "index": 0
           }
         ],
-        []
+        [
+          {
+            "node": "Read Sheet Rows for Weekly Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Existing Sheet Rows": {
+      "main": [
+        [
+          {
+            "node": "Start USPTO Patents Run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start USPTO Patents Run": {
+      "main": [
+        [
+          {
+            "node": "Wait Before Polling USPTO Patents",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait Before Polling USPTO Patents": {
+      "main": [
+        [
+          {
+            "node": "Get USPTO Patents Run Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get USPTO Patents Run Status": {
+      "main": [
+        [
+          {
+            "node": "Check USPTO Patents Poll & Timeout",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check USPTO Patents Poll & Timeout": {
+      "main": [
+        [
+          {
+            "node": "Route USPTO Patents Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route USPTO Patents Status": {
+      "main": [
+        [
+          {
+            "node": "Fetch USPTO Patents Dataset",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stop: USPTO Patents Failed",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait Before Polling USPTO Patents",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch USPTO Patents Dataset": {
+      "main": [
+        [
+          {
+            "node": "Deduplicate Publications vs Watchlog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deduplicate Publications vs Watchlog": {
+      "main": [
+        [
+          {
+            "node": "Any Unseen Records?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any Unseen Records?": {
+      "main": [
+        [
+          {
+            "node": "Rule-Based Citation & CPC Pre-Score",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Nothing New Today",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rule-Based Citation & CPC Pre-Score": {
+      "main": [
+        [
+          {
+            "node": "AI: Qualify & Draft Outreach",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI: Qualify & Draft Outreach",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Structured Verdict (JSON)": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI: Qualify & Draft Outreach",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI: Qualify & Draft Outreach": {
+      "main": [
+        [
+          {
+            "node": "Merge AI Verdict & Fallback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge AI Verdict & Fallback": {
+      "main": [
+        [
+          {
+            "node": "Upsert Records to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert Records to Google Sheets": {
+      "main": [
+        [
+          {
+            "node": "Route by Priority Tier",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Priority Tier": {
+      "main": [
+        [
+          {
+            "node": "Build Slack Approval Card",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Warm HTML Digest",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Cold: Keep in Sheet Only",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Slack Approval Card": {
+      "main": [
+        [
+          {
+            "node": "Slack: Review & Approve Hot Item",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack: Review & Approve Hot Item": {
+      "main": [
+        [
+          {
+            "node": "Record Human Review Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record Human Review Decision": {
+      "main": [
+        [
+          {
+            "node": "Save Review Decision to Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Review Decision to Sheets": {
+      "main": [
+        [
+          {
+            "node": "Approved for Gmail Draft?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved for Gmail Draft?": {
+      "main": [
+        [
+          {
+            "node": "Gmail: Create Patent Counsel Review Draft",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Dismissed or No Recipient Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Warm HTML Digest": {
+      "main": [
+        [
+          {
+            "node": "Gmail: Send Warm Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Sheet Rows for Weekly Report": {
+      "main": [
+        [
+          {
+            "node": "Build Weekly Executive HTML Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Weekly Executive HTML Report": {
+      "main": [
+        [
+          {
+            "node": "Gmail: Send Weekly Pipeline Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Format Error Diagnostic Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Error Diagnostic Alert": {
+      "main": [
+        [
+          {
+            "node": "Slack: Ops Error Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     }
   },

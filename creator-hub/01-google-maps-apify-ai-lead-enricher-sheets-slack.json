@@ -1,70 +1,185 @@
 {
-  "name": "Find local B2B leads on Google Maps, enrich contacts & AI ICP fit via Apify, and sync to Google Sheets & Slack",
+  "name": "Enrich Google Maps B2B leads with Apify & OpenAI, approve in Slack, and create Gmail drafts",
   "nodes": [
     {
-      "id": "11111111-1111-4111-8111-111111111101",
-      "name": "Workflow Overview & Setup",
+      "id": "30971805-1a75-5a91-8c17-b2e5673fc88c",
+      "name": "Note: Workflow Overview & Setup",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
-      "position": [-460, 80],
+      "position": [
+        -580,
+        80
+      ],
       "parameters": {
-        "width": 500,
-        "height": 640,
-        "content": "## Google Maps to AI-Enriched B2B Leads (Apify + Google Sheets + Slack)\n\n### How it works\nThis workflow automates local and vertical B2B outbound prospecting end to end. On a weekly schedule, it queries Apify's Google Maps Scraper (`compass/crawler-google-places`) for businesses in your target city and category, deduplicates and filters out social/directory links to isolate clean company websites, and passes those domains into Apify's **SMB Website Contact & AI B2B Lead Enricher** (`humdinger/smb-website-contact-ai-lead-enricher`). Each domain is crawled across its homepage, `/contact`, `/about`, and `/team` pages to extract verified emails, normalized phone numbers, social links, leadership contacts, business model, and an AI ICP fit summary. Finally, an `IF` branch routes verified-email Tier-1 leads to Google Sheets and posts an instant Slack sales alert, while logging phone/LinkedIn-only Tier-2 leads to a separate worksheet tab.\n\n### Setup\n1. Create an **HTTP Header Auth** credential named `Apify API Header Auth` with Header Name `Authorization` and Value `Bearer YOUR_APIFY_TOKEN`, then select it in both HTTP Request nodes.\n2. Connect your **Google Sheets OAuth2** credential and replace `YOUR_GOOGLE_SHEET_ID` with a spreadsheet containing `Qualified Email Leads` and `Phone & Social Queue` tabs.\n3. Connect your **Slack API** credential and choose your sales notification channel.\n\n### Customization\nEdit **Configure Territory & ICP Target** to change the industry keyword, city, batch size, or `maxExtraPages` crawl depth (`0` to `4`)."
-      }
-    },
-    {
-      "id": "11111111-1111-4111-8111-111111111102",
-      "name": "Section 1 Note",
-      "type": "n8n-nodes-base.stickyNote",
-      "typeVersion": 1,
-      "position": [120, 80],
-      "parameters": {
-        "color": 5,
-        "width": 860,
-        "height": 180,
-        "content": "### 1. Territory Discovery & Website Filtering\nRuns weekly (or manually during testing), scrapes matching local businesses from Google Maps via Apify, strips directory/social URLs (`facebook.com`, `yelp.com`, `instagram.com`), and verifies at least one clean company domain exists before enrichment."
-      }
-    },
-    {
-      "id": "11111111-1111-4111-8111-111111111103",
-      "name": "Section 2 Note",
-      "type": "n8n-nodes-base.stickyNote",
-      "typeVersion": 1,
-      "position": [1040, 80],
-      "parameters": {
-        "color": 4,
         "width": 520,
-        "height": 180,
-        "content": "### 2. Website Contact & AI ICP Enrichment\nCalls `humdinger/smb-website-contact-ai-lead-enricher` on Apify to crawl `/contact`, `/about`, and `/team` subpages for verified emails, leadership names, social profiles, and AI ICP qualification, then merges Google Maps ratings."
+        "height": 780,
+        "content": "## Closed-Loop Google Maps B2B Lead Enrichment, AI Qualification & Gmail Drafts\n\n### How it works\nMost Google Maps lead scrapers re-scrape the same businesses every week and dump raw rows into a spreadsheet. This production pipeline runs an **asynchronous Apify polling loop** (`compass/crawler-google-places`), checks both your live **Google Sheets CRM** and cross-run workflow memory (`$getWorkflowStaticData`) to eliminate previously processed domains *before* paying enrichment credits, and crawls unseen company websites via **SMB Website Contact & AI B2B Lead Enricher** (`humdinger/smb-website-contact-ai-lead-enricher`). A rule-based pre-scorer + **OpenAI Structured Output** qualifier scores ICP fit (`0\u2013100`), assigns `hot` / `warm` / `cold` tiers, upserts every company idempotently via `appendOrUpdate`, and sends **Hot** prospects to Slack (`sendAndWait` **Approve / Dismiss**) before creating personalized **Gmail outreach drafts**\u2014backed by a Friday HTML executive rollup and an **Error Trigger** incident channel.\n\n### Setup\n1. Create an **HTTP Header Auth** credential (`Authorization: Bearer YOUR_APIFY_TOKEN`) and attach it to all Apify HTTP nodes.\n2. Connect **Google Sheets OAuth2**, **OpenAI**, **Slack**, and **Gmail OAuth2** credentials.\n3. In **Config**, set `googleSheetId`, `sheetTab`, `slackChannelId`, and `digestEmail`.\n\n### Customization\nAdjust `searchQuery`, `locationQuery`, `icpCriteria`, `hotThreshold`, and `maxPollAttempts` in **Config**."
       }
     },
     {
-      "id": "11111111-1111-4111-8111-111111111104",
-      "name": "Section 3 Note",
+      "id": "32ca6b04-73d6-5f14-9cf9-963e3a1b403b",
+      "name": "Note: 1. Multi-Trigger & Config",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
-      "position": [1620, 80],
+      "position": [
+        20,
+        80
+      ],
       "parameters": {
-        "color": 6,
-        "width": 680,
-        "height": 180,
-        "content": "### 3. Conditional CRM & Slack Routing\nSplits enriched companies by direct email availability: Tier-1 email leads append to `Qualified Email Leads` and trigger a Slack summary alert, while phone/social leads log cleanly to `Phone & Social Queue`."
+        "width": 640,
+        "height": 190,
+        "content": "### 1. Multi-Trigger Entry & Centralized Config\nSupports Monday discovery runs, manual test runs, and a Friday 4pm executive HTML rollup\u2014all reading from one **Config** node.",
+        "color": 5
       }
     },
     {
-      "id": "11111111-1111-4111-8111-111111111111",
-      "name": "Weekly Monday 8am Trigger",
+      "id": "956cb9c1-c4f5-5fbd-a39e-a2b3a63b76a8",
+      "name": "Note: 2. CRM Lookup & Async Maps Poll",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        720,
+        80
+      ],
+      "parameters": {
+        "width": 1540,
+        "height": 190,
+        "content": "### 2. Empty-Sheet-Safe CRM Lookup & Async Google Maps Polling\nLoads existing `domain` keys (`alwaysOutputData: true`), launches `compass/crawler-google-places` asynchronously, and polls with a strict `maxPollAttempts` timeout guard.",
+        "color": 4
+      }
+    },
+    {
+      "id": "b0cf32c4-c24e-5a8a-bd39-da0423632178",
+      "name": "Note: 3. 2-Layer Dedupe & Website Crawl",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2300,
+        80
+      ],
+      "parameters": {
+        "width": 1780,
+        "height": 190,
+        "content": "### 3. Two-Layer Domain Deduplication & Async Website Contact Crawl\nStrips social/directory links and skips domains already in Google Sheets or workflow static memory before polling `humdinger/smb-website-contact-ai-lead-enricher`.",
+        "color": 3
+      }
+    },
+    {
+      "id": "6f252efb-9c57-5634-b620-33b7505d3ce2",
+      "name": "Note: 4. Rule + LangChain AI Scoring",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        4120,
+        80
+      ],
+      "parameters": {
+        "width": 740,
+        "height": 190,
+        "content": "### 4. Two-Stage Scoring & Structured AI Cold-Email Writer\nCombines deterministic signal scoring with a batched LangChain LLM + Structured JSON Output Parser (`continueRegularOutput` fallback).",
+        "color": 6
+      }
+    },
+    {
+      "id": "bec0f446-27a6-55e1-b239-91807f9f471f",
+      "name": "Note: 5. Idempotent Sheet Upsert & Tiering",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        4900,
+        80
+      ],
+      "parameters": {
+        "width": 460,
+        "height": 190,
+        "content": "### 5. Idempotent Google Sheets Upsert & Tier Switch\nUpserts on `domain` (`appendOrUpdate`) so re-runs never duplicate rows, then splits `Hot`, `Warm`, and `Cold` leads.",
+        "color": 5
+      }
+    },
+    {
+      "id": "60e05f54-1042-5e6f-a3f0-e018e07965de",
+      "name": "Note: 6. Slack HITL Approval & Gmail Drafts",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        5400,
+        80
+      ],
+      "parameters": {
+        "width": 1380,
+        "height": 190,
+        "content": "### 6. Human-in-the-Loop Slack Approval -> Personalized Gmail Draft\nPauses up to 24h for sales rep approval in Slack (`Approve Outreach` / `Dismiss`), logs the decision to Sheets, and creates a ready-to-send HTML Gmail draft.",
+        "color": 4
+      }
+    },
+    {
+      "id": "75d27b1f-b90f-5b35-aa9a-e36e29e93375",
+      "name": "Note: 7. Warm Digest & Cold Archive",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        5400,
+        760
+      ],
+      "parameters": {
+        "width": 620,
+        "height": 160,
+        "content": "### 7. Warm HTML Digest & Cold Sheet Archive\nBundles Warm prospects into one clean HTML email digest while keeping Cold rows quiet in Google Sheets.",
+        "color": 2
+      }
+    },
+    {
+      "id": "987fe600-ff0b-53fc-8f2e-00fc700f6643",
+      "name": "Note: 8. Weekly Executive Rollup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        720,
+        880
+      ],
+      "parameters": {
+        "width": 760,
+        "height": 160,
+        "content": "### 8. Friday Executive Pipeline Rollup\nSummarizes cumulative Hot/Warm/Cold volume and approved outreach drafts every Friday via Gmail.",
+        "color": 6
+      }
+    },
+    {
+      "id": "9f068fb2-1207-5dc2-820f-0866f7a3f5c8",
+      "name": "Note: 9. Error Trigger Incident Lane",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        20,
+        1320
+      ],
+      "parameters": {
+        "width": 760,
+        "height": 160,
+        "content": "### 9. Dedicated Error Trigger & Ops Alerting\nCaptures unhandled API or timeout failures and posts failing node diagnostics + execution link to Slack.",
+        "color": 7
+      }
+    },
+    {
+      "id": "d408c314-9779-57e4-af6d-480796b68e35",
+      "name": "Scheduled Discovery Trigger",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [140, 360],
+      "position": [
+        40,
+        320
+      ],
+      "notesInFlow": true,
+      "notes": "Runs automated discovery & enrichment on Monday mornings.",
       "parameters": {
         "rule": {
           "interval": [
             {
               "field": "weeks",
               "weeksInterval": 1,
-              "triggerAtDay": [1],
+              "triggerAtDay": [
+                1
+              ],
               "triggerAtHour": 8,
               "triggerAtMinute": 0
             }
@@ -73,37 +188,136 @@
       }
     },
     {
-      "id": "11111111-1111-4111-8111-111111111112",
-      "name": "Configure Territory & ICP Target",
+      "id": "36f1dceb-7ce8-5b67-bd00-eb7df29e743f",
+      "name": "Run Manually",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        40,
+        480
+      ],
+      "notesInFlow": true,
+      "notes": "One-click manual test execution using Config parameters.",
+      "parameters": {}
+    },
+    {
+      "id": "bc62bf54-81de-5a6a-8af4-1c673643767e",
+      "name": "Weekly Executive Report Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        40,
+        640
+      ],
+      "notesInFlow": true,
+      "notes": "Fires Friday 4pm to email an HTML executive pipeline rollup.",
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [
+                5
+              ],
+              "triggerAtHour": 16,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "594a3569-77ec-5bd1-8dd7-23daa12430cd",
+      "name": "Config",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
-      "position": [360, 360],
+      "position": [
+        280,
+        480
+      ],
+      "notesInFlow": true,
+      "notes": "Single source of truth for search filters, Sheet IDs, and thresholds.",
       "parameters": {
         "assignments": {
           "assignments": [
             {
-              "id": "cfg-search",
+              "id": "c-q",
               "name": "searchQuery",
               "value": "commercial HVAC contractor",
               "type": "string"
             },
             {
-              "id": "cfg-location",
+              "id": "c-loc",
               "name": "locationQuery",
               "value": "Austin, TX",
               "type": "string"
             },
             {
-              "id": "cfg-places",
+              "id": "c-maxp",
               "name": "maxPlaces",
+              "value": 25,
+              "type": "number"
+            },
+            {
+              "id": "c-maxd",
+              "name": "maxDomainsPerRun",
               "value": 15,
               "type": "number"
             },
             {
-              "id": "cfg-pages",
+              "id": "c-ep",
               "name": "maxExtraPages",
               "value": 2,
               "type": "number"
+            },
+            {
+              "id": "c-poll",
+              "name": "maxPollAttempts",
+              "value": 24,
+              "type": "number"
+            },
+            {
+              "id": "c-icp",
+              "name": "icpCriteria",
+              "value": "Established B2B commercial service contractors with multi-technician field operations, active customer reviews, and direct leadership or service dispatch email contacts.",
+              "type": "string"
+            },
+            {
+              "id": "c-hot",
+              "name": "hotThreshold",
+              "value": 72,
+              "type": "number"
+            },
+            {
+              "id": "c-warm",
+              "name": "warmThreshold",
+              "value": 48,
+              "type": "number"
+            },
+            {
+              "id": "c-sheet",
+              "name": "googleSheetId",
+              "value": "YOUR_GOOGLE_SHEET_ID",
+              "type": "string"
+            },
+            {
+              "id": "c-tab",
+              "name": "sheetTab",
+              "value": "B2B Lead Pipeline",
+              "type": "string"
+            },
+            {
+              "id": "c-slack",
+              "name": "slackChannelId",
+              "value": "C0000000000",
+              "type": "string"
+            },
+            {
+              "id": "c-dig",
+              "name": "digestEmail",
+              "value": "sales-ops@yourcompany.com",
+              "type": "string"
             }
           ]
         },
@@ -111,14 +325,90 @@
       }
     },
     {
-      "id": "11111111-1111-4111-8111-111111111113",
-      "name": "Scrape Google Maps Businesses via Apify",
+      "id": "13cd652c-75f8-5467-b9c7-a1dda90b9fe6",
+      "name": "Discovery Run or Weekly Report?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        500,
+        480
+      ],
+      "notesInFlow": true,
+      "notes": "Routes weekly rollup runs to reporting; others run discovery.",
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "leftValue": "",
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "b6e45519-685f-535c-b646-e83020db93ed",
+              "leftValue": "={{ $('Weekly Executive Report Trigger').isExecuted }}",
+              "rightValue": false,
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "aac3c707-cd4e-5a91-9447-2953ae061a90",
+      "name": "Read Existing Sheet Rows",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        740,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Loads existing keys so previously processed rows are skipped.",
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config').first().json.googleSheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('Config').first().json.sheetTab }}"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL",
+          "name": "Google Sheets OAuth2"
+        }
+      },
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3
+    },
+    {
+      "id": "e01dad87-7715-553e-b673-727b5dcb3695",
+      "name": "Start Google Maps Run",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [580, 360],
+      "position": [
+        960,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Start compass~crawler-google-places asynchronously via Apify /runs API.",
       "parameters": {
         "method": "POST",
-        "url": "https://api.apify.com/v2/acts/compass~crawler-google-places/run-sync-get-dataset-items",
+        "url": "https://api.apify.com/v2/acts/compass~crawler-google-places/runs",
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "httpHeaderAuth",
         "sendHeaders": true,
@@ -132,9 +422,9 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ searchStringsArray: [$json.searchQuery], locationQuery: $json.locationQuery, maxCrawledPlacesPerSearch: $json.maxPlaces, language: 'en' }) }}",
+        "jsonBody": "={{ JSON.stringify({ searchStringsArray: [$('Config').first().json.searchQuery], locationQuery: $('Config').first().json.locationQuery, maxCrawledPlacesPerSearch: $('Config').first().json.maxPlaces, language: 'en' }) }}",
         "options": {
-          "timeout": 180000
+          "timeout": 60000
         }
       },
       "credentials": {
@@ -142,57 +432,288 @@
           "id": "APIFY_HEADER_AUTH_CREDENTIAL",
           "name": "Apify API Header Auth"
         }
-      }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
     },
     {
-      "id": "11111111-1111-4111-8111-111111111114",
-      "name": "Deduplicate & Filter Company Domains",
+      "id": "66fdae77-0508-5f1c-b1d6-d10abd5838f4",
+      "name": "Wait Before Polling Google Maps",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1180,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Pause between status checks to avoid rate-limiting Apify.",
+      "parameters": {
+        "amount": 5,
+        "unit": "seconds"
+      },
+      "webhookId": "5dbe5e33-aca9-5204-a94f-2a96ce4b4a65"
+    },
+    {
+      "id": "668145a6-cbea-590d-8128-b97094da8888",
+      "name": "Get Google Maps Run Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1400,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Fetch current Actor run state and defaultDatasetId.",
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.apify.com/v2/actor-runs/{{ $json.runId || $json.data.id }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "APIFY_HEADER_AUTH_CREDENTIAL",
+          "name": "Apify API Header Auth"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "fe92b2bb-ec81-5825-8737-d445b84928b5",
+      "name": "Check Google Maps Poll & Timeout",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [800, 360],
+      "position": [
+        1620,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Increment pollAttempt and enforce maxPollAttempts ceiling.",
       "parameters": {
-        "jsCode": "const blockedHosts = ['facebook.com', 'instagram.com', 'yelp.com', 'linkedin.com', 'linktr.ee', 'youtube.com'];\nconst config = $('Configure Territory & ICP Target').first().json;\nconst seenDomains = new Set();\nconst cleanUrls = [];\nconst mapsByDomain = {};\n\nfor (const item of $input.all()) {\n  const rawUrl = String(item.json.website || '').trim();\n  if (!rawUrl) continue;\n  try {\n    const parsed = new URL(rawUrl.startsWith('http') ? rawUrl : `https://${rawUrl}`);\n    const host = parsed.hostname.replace(/^www\\./i, '').toLowerCase();\n    if (!host || blockedHosts.some((b) => host === b || host.endsWith(`.${b}`))) continue;\n    if (seenDomains.has(host)) continue;\n    seenDomains.add(host);\n    const normalizedOrigin = `${parsed.protocol}//${parsed.hostname}`;\n    cleanUrls.push(normalizedOrigin);\n    mapsByDomain[host] = {\n      maps_title: item.json.title || '',\n      maps_phone: item.json.phone || '',\n      maps_address: item.json.address || '',\n      maps_rating: item.json.totalScore ?? null,\n      maps_reviews: item.json.reviewsCount ?? 0,\n    };\n  } catch {\n    // Ignore malformed website fields from directory listings.\n  }\n}\n\nreturn [{\n  json: {\n    urls: cleanUrls.slice(0, 25),\n    urlCount: cleanUrls.length,\n    maxExtraPages: config.maxExtraPages ?? 2,\n    mapsByDomain,\n  },\n}];"
+        "jsCode": "const pollStore = $getWorkflowStaticData('node');\nconst waitItems = $('Wait Before Polling Google Maps').all();\nconst prev = waitItems[waitItems.length - 1]?.json || {};\nconst runData = $json.data || $json;\nconst runId = String(runData.id || prev.runId || prev.data?.id || '');\nconst datasetId = String(\n  runData.defaultDatasetId || prev.datasetId || prev.data?.defaultDatasetId || ''\n);\nconst status = String(runData.status || 'UNKNOWN').toUpperCase();\nconst attemptKey = `${$execution.id}:${runId || 'pending'}`;\nconst pollAttempt = Math.max(Number(prev.pollAttempt || 0), Number(pollStore[attemptKey] || 0)) + 1;\npollStore[attemptKey] = pollAttempt;\nconst storeKeys = Object.keys(pollStore);\nif (storeKeys.length > 50) {\n  for (const oldKey of storeKeys.slice(0, storeKeys.length - 50)) delete pollStore[oldKey];\n}\nconst maxPollAttempts = Number($('Config').first().json.maxPollAttempts || 24);\nlet route = 'running';\nif (status === 'SUCCEEDED') {\n  route = 'succeeded';\n} else if (\n  ['FAILED', 'ABORTED', 'TIMED-OUT'].includes(status) ||\n  pollAttempt >= maxPollAttempts\n) {\n  route = 'failed';\n}\nreturn [{ json: { runId, datasetId, status, pollAttempt, maxPollAttempts, route } }];"
       }
     },
     {
-      "id": "11111111-1111-4111-8111-111111111115",
-      "name": "Any Company Websites Found?",
-      "type": "n8n-nodes-base.if",
+      "id": "02e8cc77-a1c8-512b-bc5e-f1accf61554f",
+      "name": "Route Google Maps Status",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1840,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Succeeded -> dataset, Failed/Timeout -> error, Running -> wait.",
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "Succeeded",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "version": 2,
+                  "leftValue": "",
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "b1cedb7d-9887-5c3f-a1c1-86b190ed4fef",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "succeeded",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "Failed",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "version": 2,
+                  "leftValue": "",
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "44840d6e-2598-5e13-bb97-b7f4ad76b68d",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "failed",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "Still running",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "version": 2,
+                  "leftValue": "",
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "8f4a1af1-19da-5750-9217-dcc19781cd74",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "running",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "5e7d0719-2796-5cfd-8b89-ca592b1d3026",
+      "name": "Stop: Google Maps Failed",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        2060,
+        540
+      ],
+      "notesInFlow": true,
+      "notes": "Raise explicit execution error so Error Trigger alerts Ops.",
+      "parameters": {
+        "errorMessage": "=Apify Google Maps run {{ $json.runId }} failed or exceeded {{ $json.maxPollAttempts }} polls (last status: {{ $json.status }})."
+      }
+    },
+    {
+      "id": "0af3e507-3f70-5141-b863-fcecc70d359f",
+      "name": "Fetch Google Maps Dataset",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2060,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Download clean dataset items from completed Apify run.",
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.apify.com/v2/datasets/{{ $json.datasetId }}/items?clean=true",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "APIFY_HEADER_AUTH_CREDENTIAL",
+          "name": "Apify API Header Auth"
+        }
+      },
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "id": "d5ff19ca-80e8-5d96-ab95-fbb2b77b3993",
+      "name": "Deduplicate Domains vs CRM & Memory",
+      "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [1040, 360],
+      "position": [
+        2320,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Filters social links and domains already stored in Sheets or static memory.",
+      "parameters": {
+        "jsCode": "const blockedHosts = ['facebook.com', 'instagram.com', 'yelp.com', 'linkedin.com', 'linktr.ee', 'youtube.com'];\nconst cfg = $('Config').first().json;\nconst sheetDomains = new Set(\n  $('Read Existing Sheet Rows').all()\n    .map((r) => String(r.json.domain || '').trim().toLowerCase())\n    .filter(Boolean)\n);\nconst staticData = $getWorkflowStaticData('global');\nconst memoryList = Array.isArray(staticData.seenDomains) ? staticData.seenDomains : [];\nconst memorySet = new Set(memoryList);\nconst batchSeen = new Set();\nconst cleanUrls = [];\nconst mapsByDomain = {};\n\nfor (const item of $input.all()) {\n  const rawUrl = String(item.json.website || '').trim();\n  if (!rawUrl) continue;\n  try {\n    const parsed = new URL(rawUrl.startsWith('http') ? rawUrl : `https://${rawUrl}`);\n    const host = parsed.hostname.replace(/^www\\./i, '').toLowerCase();\n    if (!host || blockedHosts.some((b) => host === b || host.endsWith(`.${b}`))) continue;\n    if (sheetDomains.has(host) || memorySet.has(host) || batchSeen.has(host)) continue;\n    batchSeen.add(host);\n    cleanUrls.push(`${parsed.protocol}//${parsed.hostname}`);\n    mapsByDomain[host] = {\n      mapsTitle: item.json.title || '',\n      mapsPhone: item.json.phone || '',\n      mapsAddress: item.json.address || '',\n      mapsRating: Number(item.json.totalScore || 0),\n      mapsReviews: Number(item.json.reviewsCount || 0),\n    };\n  } catch {\n    // Skip malformed directory URLs.\n  }\n}\n\nconst selectedUrls = cleanUrls.slice(0, Number(cfg.maxDomainsPerRun || 20));\nconst selectedHosts = selectedUrls.map((u) => new URL(u).hostname.replace(/^www\\./i, '').toLowerCase());\nstaticData.seenDomains = [...new Set([...memoryList, ...selectedHosts])].slice(-5000);\n\nreturn [{\n  json: {\n    urls: selectedUrls,\n    newCount: selectedUrls.length,\n    maxExtraPages: Number(cfg.maxExtraPages || 2),\n    mapsByDomain,\n  },\n}];"
+      }
+    },
+    {
+      "id": "6ec3d35d-e2de-56cf-9584-4c5a412794c3",
+      "name": "Any Unseen Records?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2540,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Skips downstream Actor/LLM spend when zero new domains exist.",
       "parameters": {
         "conditions": {
           "options": {
-            "caseSensitive": true,
+            "version": 2,
             "leftValue": "",
-            "typeValidation": "strict",
-            "version": 2
+            "caseSensitive": true,
+            "typeValidation": "strict"
           },
+          "combinator": "and",
           "conditions": [
             {
-              "id": "cond-urls-nonempty",
-              "leftValue": "={{ $json.urlCount }}",
+              "id": "9fe6d0b7-780a-50be-a413-0ea991036bc3",
+              "leftValue": "={{ $json.newCount }}",
               "rightValue": 0,
               "operator": {
                 "type": "number",
                 "operation": "gt"
               }
             }
-          ],
-          "combinator": "and"
+          ]
         },
         "options": {}
       }
     },
     {
-      "id": "11111111-1111-4111-8111-111111111116",
-      "name": "Enrich Contacts & AI ICP Fit via Apify",
+      "id": "cfe9e258-b7d7-5c36-a182-69a74caafe1c",
+      "name": "Nothing New Today",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        2760,
+        560
+      ],
+      "notesInFlow": true,
+      "notes": "Clean exit on quiet runs with zero unseen items.",
+      "parameters": {}
+    },
+    {
+      "id": "a2fd6662-ebf9-563c-885e-6c18a9df6fac",
+      "name": "Start Website Enricher Run",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1260, 360],
+      "position": [
+        2760,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Start humdinger~smb-website-contact-ai-lead-enricher asynchronously via Apify /runs API.",
       "parameters": {
         "method": "POST",
-        "url": "https://api.apify.com/v2/acts/humdinger~smb-website-contact-ai-lead-enricher/run-sync-get-dataset-items",
+        "url": "https://api.apify.com/v2/acts/humdinger~smb-website-contact-ai-lead-enricher/runs",
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "httpHeaderAuth",
         "sendHeaders": true,
@@ -208,7 +729,7 @@
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ urls: $json.urls, maxExtraPages: $json.maxExtraPages }) }}",
         "options": {
-          "timeout": 180000
+          "timeout": 60000
         }
       },
       "credentials": {
@@ -216,84 +737,499 @@
           "id": "APIFY_HEADER_AUTH_CREDENTIAL",
           "name": "Apify API Header Auth"
         }
-      }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
     },
     {
-      "id": "11111111-1111-4111-8111-111111111117",
-      "name": "Merge Maps Metadata & Score Lead Tier",
+      "id": "5f4e81c3-93fa-57a2-9137-ac6a612df8ce",
+      "name": "Wait Before Polling Website Enricher",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2980,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Pause between status checks to avoid rate-limiting Apify.",
+      "parameters": {
+        "amount": 5,
+        "unit": "seconds"
+      },
+      "webhookId": "e08582e1-33ac-5cf6-9b26-1b293b84affb"
+    },
+    {
+      "id": "2f10bd1e-9968-55e2-b408-56aab4643a34",
+      "name": "Get Website Enricher Run Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3200,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Fetch current Actor run state and defaultDatasetId.",
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.apify.com/v2/actor-runs/{{ $json.runId || $json.data.id }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "APIFY_HEADER_AUTH_CREDENTIAL",
+          "name": "Apify API Header Auth"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "beca65c6-09ff-5c2d-85fa-10e5b2f26740",
+      "name": "Check Website Enricher Poll & Timeout",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [1480, 360],
+      "position": [
+        3420,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Increment pollAttempt and enforce maxPollAttempts ceiling.",
       "parameters": {
-        "jsCode": "const mapsLookup = $('Deduplicate & Filter Company Domains').first().json.mapsByDomain || {};\n\nreturn $input.all().map(({ json }) => {\n  const domain = String(json.domain || '').replace(/^www\\./i, '').toLowerCase();\n  const mapsMeta = mapsLookup[domain] || {};\n  const emails = Array.isArray(json.emails) ? json.emails : [];\n  const phones = Array.isArray(json.phones) ? json.phones : [];\n  const contacts = Array.isArray(json.contacts) ? json.contacts : [];\n  const socials = json.social_links || {};\n  const topContact = contacts[0] || {};\n\n  return {\n    json: {\n      domain,\n      company_name: json.company_name || mapsMeta.maps_title || domain,\n      has_direct_email: emails.length > 0,\n      lead_tier: emails.length > 0 ? 'Tier 1 - Verified Email' : 'Tier 2 - Phone & Social',\n      primary_email: emails[0] || '',\n      all_emails: emails.join(', '),\n      primary_phone: phones[0] || mapsMeta.maps_phone || '',\n      decision_maker: topContact.name ? `${topContact.name} (${topContact.role || 'Leadership'})` : '',\n      linkedin_url: socials.linkedin || '',\n      business_model: json.business_model || '',\n      primary_services: Array.isArray(json.primary_services) ? json.primary_services.join(', ') : '',\n      icp_fit_summary: json.icp_fit_summary || '',\n      maps_rating: mapsMeta.maps_rating ?? '',\n      maps_reviews: mapsMeta.maps_reviews ?? 0,\n      maps_address: mapsMeta.maps_address || '',\n    },\n  };\n});"
+        "jsCode": "const pollStore = $getWorkflowStaticData('node');\nconst waitItems = $('Wait Before Polling Website Enricher').all();\nconst prev = waitItems[waitItems.length - 1]?.json || {};\nconst runData = $json.data || $json;\nconst runId = String(runData.id || prev.runId || prev.data?.id || '');\nconst datasetId = String(\n  runData.defaultDatasetId || prev.datasetId || prev.data?.defaultDatasetId || ''\n);\nconst status = String(runData.status || 'UNKNOWN').toUpperCase();\nconst attemptKey = `${$execution.id}:${runId || 'pending'}`;\nconst pollAttempt = Math.max(Number(prev.pollAttempt || 0), Number(pollStore[attemptKey] || 0)) + 1;\npollStore[attemptKey] = pollAttempt;\nconst storeKeys = Object.keys(pollStore);\nif (storeKeys.length > 50) {\n  for (const oldKey of storeKeys.slice(0, storeKeys.length - 50)) delete pollStore[oldKey];\n}\nconst maxPollAttempts = Number($('Config').first().json.maxPollAttempts || 24);\nlet route = 'running';\nif (status === 'SUCCEEDED') {\n  route = 'succeeded';\n} else if (\n  ['FAILED', 'ABORTED', 'TIMED-OUT'].includes(status) ||\n  pollAttempt >= maxPollAttempts\n) {\n  route = 'failed';\n}\nreturn [{ json: { runId, datasetId, status, pollAttempt, maxPollAttempts, route } }];"
       }
     },
     {
-      "id": "11111111-1111-4111-8111-111111111118",
-      "name": "Has Verified Contact Email?",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2,
-      "position": [1700, 360],
+      "id": "7dcb5c92-3926-5f96-8876-275f90985acc",
+      "name": "Route Website Enricher Status",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        3640,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Succeeded -> dataset, Failed/Timeout -> error, Running -> wait.",
       "parameters": {
-        "conditions": {
-          "options": {
-            "caseSensitive": true,
-            "leftValue": "",
-            "typeValidation": "strict",
-            "version": 2
-          },
-          "conditions": [
+        "rules": {
+          "values": [
             {
-              "id": "cond-has-email",
-              "leftValue": "={{ $json.has_direct_email }}",
-              "rightValue": true,
-              "operator": {
-                "type": "boolean",
-                "operation": "true",
-                "singleValue": true
+              "outputKey": "Succeeded",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "version": 2,
+                  "leftValue": "",
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "b7452098-b5fe-5e65-bd2e-fa277c433e30",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "succeeded",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "Failed",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "version": 2,
+                  "leftValue": "",
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "1953f799-43bb-54ba-aa99-2612294b7631",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "failed",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "Still running",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "version": 2,
+                  "leftValue": "",
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "d39477ad-f536-5123-b79b-44092c3901dd",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "running",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
               }
             }
-          ],
-          "combinator": "and"
+          ]
         },
         "options": {}
       }
     },
     {
-      "id": "11111111-1111-4111-8111-111111111119",
-      "name": "Append Qualified Email Leads to Google Sheets",
+      "id": "bd4276bf-f650-5cbd-aa94-790c13416196",
+      "name": "Stop: Website Enricher Failed",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        3860,
+        540
+      ],
+      "notesInFlow": true,
+      "notes": "Raise explicit execution error so Error Trigger alerts Ops.",
+      "parameters": {
+        "errorMessage": "=Apify Website Enricher run {{ $json.runId }} failed or exceeded {{ $json.maxPollAttempts }} polls (last status: {{ $json.status }})."
+      }
+    },
+    {
+      "id": "ef6d9a2e-d88f-56c0-a934-cf428d719bbc",
+      "name": "Fetch Website Enricher Dataset",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3860,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Download clean dataset items from completed Apify run.",
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.apify.com/v2/datasets/{{ $json.datasetId }}/items?clean=true",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "APIFY_HEADER_AUTH_CREDENTIAL",
+          "name": "Apify API Header Auth"
+        }
+      },
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "id": "1dff67b5-241c-5c9a-8be1-c8ba34fdc8bd",
+      "name": "Rule-Based Lead Pre-Score",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4140,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Merges Google Maps ratings with crawled contacts and computes baseline score.",
+      "parameters": {
+        "jsCode": "const mapsLookup = $('Deduplicate Domains vs CRM & Memory').first().json.mapsByDomain || {};\nreturn $input.all().filter(({ json }) => json && String(json.domain || '').trim()).map(({ json }) => {\n  const domain = String(json.domain || '').replace(/^www\\./i, '').toLowerCase();\n  const maps = mapsLookup[domain] || {};\n  const emails = Array.isArray(json.emails) ? json.emails : [];\n  const phones = Array.isArray(json.phones) ? json.phones : [];\n  const contacts = Array.isArray(json.contacts) ? json.contacts : [];\n  const socials = json.social_links || {};\n  const leader = contacts[0] || {};\n  let ruleScore = 25;\n  const reasons = [];\n  if (emails.length > 0) { ruleScore += 35; reasons.push('verified email'); }\n  if (leader.name) { ruleScore += 15; reasons.push('named leadership contact'); }\n  if ((maps.mapsReviews || 0) >= 15) { ruleScore += 15; reasons.push('established review volume'); }\n  if (socials.linkedin) { ruleScore += 10; reasons.push('LinkedIn company profile'); }\n  const companyName = json.company_name || maps.mapsTitle || domain;\n  return {\n    json: {\n      domain,\n      companyName,\n      primaryEmail: emails[0] || '',\n      allEmails: emails.join(', '),\n      primaryPhone: phones[0] || maps.mapsPhone || '',\n      decisionMaker: leader.name ? `${leader.name} (${leader.role || 'Leadership'})` : '',\n      linkedinUrl: socials.linkedin || '',\n      businessModel: json.business_model || '',\n      primaryServices: Array.isArray(json.primary_services) ? json.primary_services.join(', ') : '',\n      actorIcpNotes: json.icp_fit_summary || '',\n      mapsRating: maps.mapsRating || '',\n      mapsReviews: maps.mapsReviews || 0,\n      mapsAddress: maps.mapsAddress || '',\n      ruleScore: Math.min(100, ruleScore),\n      ruleReasons: reasons.join(', ') || 'baseline web presence',\n    },\n  };\n});"
+      }
+    },
+    {
+      "id": "5e3baf1e-4988-55b0-b486-ace8a5ef97c4",
+      "name": "AI: Qualify & Draft Outreach",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.7,
+      "position": [
+        4380,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Scores fit (0-100) and drafts bespoke 1:1 outreach JSON; errors fall through.",
+      "parameters": {
+        "promptType": "define",
+        "hasOutputParser": true,
+        "batching": {
+          "batchSize": 5,
+          "delayBetweenBatches": 1000
+        },
+        "messages": {
+          "messageValues": [
+            {
+              "type": "SystemMessagePromptTemplate",
+              "message": "You are a B2B revenue operations analyst and outbound copywriter. Evaluate each enriched company against the user's ICP criteria using only verified facts in the record, and write a concise, non-spammy 1:1 cold outreach email referencing their actual services."
+            }
+          ]
+        },
+        "text": "=Target ICP Criteria:\n{{ $('Config').first().json.icpCriteria }}\n\nRule Pre-Score: {{ $json.ruleScore }}/100 ({{ $json.ruleReasons }})\n\nEnriched Company Record:\n{{ JSON.stringify($json) }}\n\nReturn fitScore (0-100), fitSummary, redFlags, emailSubject, and emailBody."
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "16b4b7f0-eeb8-5a97-9ea8-a3c9ce8b8b4d",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        4300,
+        580
+      ],
+      "notesInFlow": true,
+      "notes": "Default gpt-4o-mini model; swappable for Gemini or Ollama.",
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4o-mini"
+        },
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "credentials": {
+        "openAiApi": {
+          "id": "YOUR_OPENAI_CREDENTIAL",
+          "name": "OpenAI Account"
+        }
+      }
+    },
+    {
+      "id": "c5e6fdd0-9eff-57ec-af8d-a2663b62fe67",
+      "name": "Parse Structured Verdict (JSON)",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [
+        4520,
+        580
+      ],
+      "notesInFlow": true,
+      "notes": "Enforces strict JSON schema on fitScore, tier, and draft fields.",
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"fitScore\": 84,\n  \"fitSummary\": \"Commercial mechanical contractor with 48 reviews, named VP Operations, and direct domain email.\",\n  \"redFlags\": [\n    \"No pricing page listed\"\n  ],\n  \"emailSubject\": \"Dispatch & preventative maintenance question for Acme Mechanical\",\n  \"emailBody\": \"Hi Jordan,\\n\\nSaw Acme Mechanical's commercial chiller and rooftop HVAC work across Austin...\"\n}"
+      }
+    },
+    {
+      "id": "5f89b0e1-11e7-53d2-b3f2-362776ac5e95",
+      "name": "Merge AI Verdict & Fallback",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4660,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Blends ruleScore + AI score with graceful fallback if LLM failed.",
+      "parameters": {
+        "jsCode": "const cfg = $('Config').first().json;\nconst hotThreshold = Number(cfg.hotThreshold || 72);\nconst warmThreshold = Number(cfg.warmThreshold || 48);\nconst preItems = $('Rule-Based Lead Pre-Score').all();\nconst aiItems = $input.all();\n\nreturn preItems.map((pre, idx) => {\n  const base = pre.json;\n  const rawAi = aiItems[idx]?.json?.output || aiItems[idx]?.json || {};\n  const hasAiScore = typeof rawAi.fitScore === 'number' && !Number.isNaN(rawAi.fitScore);\n  const aiScore = hasAiScore ? Math.max(0, Math.min(100, Math.round(rawAi.fitScore))) : base.ruleScore;\n  const finalScore = Math.round(base.ruleScore * 0.4 + aiScore * 0.6);\n  let tier = 'cold';\n  if (finalScore >= hotThreshold && base.primaryEmail) tier = 'hot';\n  else if (finalScore >= warmThreshold) tier = 'warm';\n  const subject = rawAi.emailSubject || `Quick question for ${base.companyName}`;\n  const bodyText = rawAi.emailBody || (\n    `Hi ${base.decisionMaker ? base.decisionMaker.split(' (')[0] : base.companyName + ' team'},\\n\\n` +\n    `Noticed your work across ${base.primaryServices || 'your local service territory'} and wanted to share a tailored idea.`\n  );\n  return {\n    json: {\n      ...base,\n      aiScore,\n      finalScore,\n      tier,\n      aiSummary: rawAi.fitSummary || base.actorIcpNotes || base.ruleReasons,\n      redFlags: Array.isArray(rawAi.redFlags) ? rawAi.redFlags.join('; ') : '',\n      draftRecipientEmail: base.primaryEmail,\n      draftSubject: subject,\n      draftHtmlBody: String(bodyText).replace(/\\n/g, '<br/>\\n'),\n      displayTitle: `${base.companyName} (${base.domain})`,\n      displaySubtitle: `${base.primaryEmail || base.primaryPhone || 'No direct contact'} \u2022 ${base.decisionMaker || 'General inbox'}`,\n      reviewStatus: tier === 'hot' ? 'Pending Slack Approval' : 'Auto-Triaged',\n      firstSeenAt: new Date().toISOString(),\n    },\n  };\n});"
+      }
+    },
+    {
+      "id": "344e3946-3907-583c-92c7-c0b6be514c4c",
+      "name": "Upsert Records to Google Sheets",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
-      "position": [1940, 280],
+      "position": [
+        4900,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Idempotent appendOrUpdate matched on domain (never duplicates).",
       "parameters": {
-        "operation": "append",
+        "operation": "appendOrUpdate",
         "documentId": {
           "__rl": true,
-          "value": "YOUR_GOOGLE_SHEET_ID",
-          "mode": "id"
+          "mode": "id",
+          "value": "={{ $('Config').first().json.googleSheetId }}"
         },
         "sheetName": {
           "__rl": true,
-          "value": "Qualified Email Leads",
-          "mode": "name"
+          "mode": "name",
+          "value": "={{ $('Config').first().json.sheetTab }}"
         },
         "columns": {
           "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "domain"
+          ],
           "value": {
-            "Company": "={{ $json.company_name }}",
-            "Domain": "={{ $json.domain }}",
-            "Primary Email": "={{ $json.primary_email }}",
-            "All Emails": "={{ $json.all_emails }}",
-            "Phone": "={{ $json.primary_phone }}",
-            "Decision Maker": "={{ $json.decision_maker }}",
-            "LinkedIn": "={{ $json.linkedin_url }}",
-            "Business Model": "={{ $json.business_model }}",
-            "ICP Fit Summary": "={{ $json.icp_fit_summary }}",
-            "Google Rating": "={{ $json.maps_rating }}",
-            "Address": "={{ $json.maps_address }}"
+            "domain": "={{ $json.domain }}",
+            "companyName": "={{ $json.companyName }}",
+            "tier": "={{ $json.tier }}",
+            "finalScore": "={{ $json.finalScore }}",
+            "primaryEmail": "={{ $json.primaryEmail }}",
+            "primaryPhone": "={{ $json.primaryPhone }}",
+            "decisionMaker": "={{ $json.decisionMaker }}",
+            "linkedinUrl": "={{ $json.linkedinUrl }}",
+            "primaryServices": "={{ $json.primaryServices }}",
+            "aiSummary": "={{ $json.aiSummary }}",
+            "draftSubject": "={{ $json.draftSubject }}",
+            "mapsRating": "={{ $json.mapsRating }}",
+            "mapsReviews": "={{ $json.mapsReviews }}",
+            "reviewStatus": "={{ $json.reviewStatus }}",
+            "firstSeenAt": "={{ $json.firstSeenAt }}"
           },
-          "matchingColumns": [],
-          "schema": []
+          "schema": [
+            {
+              "id": "domain",
+              "displayName": "domain",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "companyName",
+              "displayName": "companyName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tier",
+              "displayName": "tier",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "finalScore",
+              "displayName": "finalScore",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "primaryEmail",
+              "displayName": "primaryEmail",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "primaryPhone",
+              "displayName": "primaryPhone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "decisionMaker",
+              "displayName": "decisionMaker",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "linkedinUrl",
+              "displayName": "linkedinUrl",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "primaryServices",
+              "displayName": "primaryServices",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "aiSummary",
+              "displayName": "aiSummary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "draftSubject",
+              "displayName": "draftSubject",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "mapsRating",
+              "displayName": "mapsRating",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "mapsReviews",
+              "displayName": "mapsReviews",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reviewStatus",
+              "displayName": "reviewStatus",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "firstSeenAt",
+              "displayName": "firstSeenAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
         },
         "options": {}
       },
@@ -302,22 +1238,528 @@
           "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL",
           "name": "Google Sheets OAuth2"
         }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 4000
+    },
+    {
+      "id": "d1eda6f8-605a-5e4e-ad22-6e935e7fc13c",
+      "name": "Route by Priority Tier",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        5140,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Hot -> Slack HITL + Gmail draft, Warm -> HTML digest, Cold -> Sheet only.",
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "Hot",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "version": 2,
+                  "leftValue": "",
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "d43e22c4-f4ab-5d01-b09a-f9ff246ccfe6",
+                    "leftValue": "={{ $json.tier }}",
+                    "rightValue": "hot",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "Warm",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "version": 2,
+                  "leftValue": "",
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "f40a442b-8c9e-5102-8cfd-2682649ba365",
+                    "leftValue": "={{ $json.tier }}",
+                    "rightValue": "warm",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "Cold",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "version": 2,
+                  "leftValue": "",
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "a2fafd91-1c87-5e62-a74b-cecc9928adcb",
+                    "leftValue": "={{ $json.tier }}",
+                    "rightValue": "cold",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {}
       }
     },
     {
-      "id": "11111111-1111-4111-8111-111111111120",
-      "name": "Alert Sales Channel in Slack",
+      "id": "bdbb582d-c3a3-5a35-ad0f-0ce2a300cfe5",
+      "name": "Build Slack Approval Card",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5400,
+        300
+      ],
+      "notesInFlow": true,
+      "notes": "Formats interactive Slack approval brief while preserving draft fields.",
+      "parameters": {
+        "jsCode": "const fullByKey = Object.fromEntries(\n  $('Merge AI Verdict & Fallback').all().map((i) => [String(i.json.domain || ''), i.json])\n);\nreturn $input.all().map((i) => ({ ...(fullByKey[String(i.json.domain || '')] || {}), ...i.json })).map((json) => ({\n  json: {\n    ...json,\n    slackMessage:\n      `*Hot B2B Lead Ready for Outreach (${json.finalScore}/100):* ${json.companyName} (${json.domain})\\n` +\n      `\u2022 *Contact:* ${json.primaryEmail} | *Leader:* ${json.decisionMaker || 'Team inbox'} | *Phone:* ${json.primaryPhone || 'N/A'}\\n` +\n      `\u2022 *ICP Verdict:* ${json.aiSummary}\\n` +\n      `\u2022 *Proposed Gmail Draft Subject:* ${json.draftSubject}`,\n  },\n}));"
+      }
+    },
+    {
+      "id": "b8bdaa6a-a2ca-5587-bc24-6afe1e67f74a",
+      "name": "Slack: Review & Approve Hot Item",
       "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        5640,
+        300
+      ],
+      "notesInFlow": true,
+      "notes": "Human-in-the-loop gate: waits up to 24h for Approve or Dismiss.",
+      "parameters": {
+        "select": "channel",
+        "operation": "sendAndWait",
+        "channelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config').first().json.slackChannelId }}"
+        },
+        "message": "={{ $json.slackMessage }}",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double",
+            "approveLabel": "Approve Outreach Draft",
+            "disapproveLabel": "Dismiss"
+          }
+        },
+        "options": {
+          "limitWaitTime": {
+            "values": {
+              "limitType": "afterTimeInterval",
+              "resumeAmount": 24,
+              "resumeUnit": "hours"
+            }
+          }
+        }
+      },
+      "credentials": {
+        "slackApi": {
+          "id": "YOUR_SLACK_CREDENTIAL",
+          "name": "Slack Account"
+        }
+      },
+      "webhookId": "c07db6e6-0746-5011-b630-6ae4302ad346"
+    },
+    {
+      "id": "9da02c56-e808-5a3a-9d38-6303b49adde9",
+      "name": "Record Human Review Decision",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5880,
+        300
+      ],
+      "notesInFlow": true,
+      "notes": "Restores lead/item context and stamps reviewStatus + timestamp.",
+      "parameters": {
+        "jsCode": "const cardItem = $('Build Slack Approval Card').item?.json || $('Build Slack Approval Card').first().json;\nconst approved = Boolean($json.data?.approved);\nreturn [{\n  json: {\n    ...cardItem,\n    approved,\n    reviewStatus: approved ? 'Approved - Draft Created' : 'Dismissed in Slack',\n    reviewedAt: new Date().toISOString(),\n  },\n}];"
+      }
+    },
+    {
+      "id": "81d67fac-0544-5265-98d1-37b6e50096ae",
+      "name": "Save Review Decision to Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        6100,
+        300
+      ],
+      "notesInFlow": true,
+      "notes": "Writes Approved or Dismissed status back to the matching Sheet row.",
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config').first().json.googleSheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('Config').first().json.sheetTab }}"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "domain"
+          ],
+          "value": {
+            "domain": "={{ $json.domain }}",
+            "reviewStatus": "={{ $json.reviewStatus }}",
+            "reviewedAt": "={{ $json.reviewedAt }}"
+          },
+          "schema": [
+            {
+              "id": "domain",
+              "displayName": "domain",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reviewStatus",
+              "displayName": "reviewStatus",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reviewedAt",
+              "displayName": "reviewedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL",
+          "name": "Google Sheets OAuth2"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 4000
+    },
+    {
+      "id": "b26fbef5-2365-5856-8650-7d2298d5561c",
+      "name": "Approved for Gmail Draft?",
+      "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
-      "position": [2180, 280],
+      "position": [
+        6320,
+        300
+      ],
+      "notesInFlow": true,
+      "notes": "Creates a Gmail draft only when approved and recipient email exists.",
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "leftValue": "",
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "b3ea216e-b873-5374-9c4b-2abcdbe08019",
+              "leftValue": "={{ $json.approved }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "7ed58be3-d8e7-51e6-abdf-22f7f7f88908",
+              "leftValue": "={{ $json.draftRecipientEmail }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "025171de-e164-50d8-95a3-8a062206beef",
+      "name": "Gmail: Create Personalized Outreach Draft",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        6560,
+        240
+      ],
+      "notesInFlow": true,
+      "notes": "Creates a ready-to-review HTML Gmail draft addressed via options.sendTo.",
+      "parameters": {
+        "resource": "draft",
+        "subject": "={{ $json.draftSubject }}",
+        "emailType": "html",
+        "message": "={{ $json.draftHtmlBody }}",
+        "options": {
+          "sendTo": "={{ $json.draftRecipientEmail }}"
+        }
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "YOUR_GMAIL_CREDENTIAL",
+          "name": "Gmail OAuth2"
+        }
+      },
+      "webhookId": "e48d350f-28b9-5f2c-93b0-8f210dd2a103",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 4000
+    },
+    {
+      "id": "4f846d50-fd42-539a-b610-4c348bfcd489",
+      "name": "Dismissed or No Recipient Email",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        6560,
+        420
+      ],
+      "notesInFlow": true,
+      "notes": "Ends branch cleanly when dismissed in Slack or email is missing.",
+      "parameters": {}
+    },
+    {
+      "id": "c9fe3da6-cd16-55c9-ad39-c7f0d3123d10",
+      "name": "Build Warm HTML Digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5400,
+        960
+      ],
+      "notesInFlow": true,
+      "notes": "Bundles all Warm-tier rows into a single HTML summary table.",
+      "parameters": {
+        "jsCode": "const fullByKey = Object.fromEntries(\n  $('Merge AI Verdict & Fallback').all().map((i) => [String(i.json.domain || ''), i.json])\n);\nconst items = $input.all().map((i) => ({ ...(fullByKey[String(i.json.domain || '')] || {}), ...i.json }));\nconst rowsHtml = items.map((r) => (\n  `<tr><td style=\"padding:8px;border:1px solid #ddd;\"><b>${r.displayTitle || ''}</b><br/>` +\n  `<small>${r.displaySubtitle || ''}</small></td>` +\n  `<td style=\"padding:8px;border:1px solid #ddd;\">${r.finalScore ?? ''}</td>` +\n  `<td style=\"padding:8px;border:1px solid #ddd;\">${r.aiSummary || ''}</td></tr>`\n)).join('');\nreturn [{\n  json: {\n    subject: `[B2B Outbound] Warm Google Maps Leads Digest (${items.length} warm matches)`,\n    html: `<h2>Warm Pipeline Digest (${items.length})</h2>` +\n      `<table style=\"border-collapse:collapse;width:100%;font-family:sans-serif;\">` +\n      `<thead><tr><th>Record</th><th>Score</th><th>Summary</th></tr></thead>` +\n      `<tbody>${rowsHtml}</tbody></table>`,\n  },\n}];"
+      }
+    },
+    {
+      "id": "17842f69-5c55-5e81-9cc2-0a8fc567ad8c",
+      "name": "Gmail: Send Warm Digest",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        5660,
+        960
+      ],
+      "notesInFlow": true,
+      "notes": "Sends consolidated Warm digest to digestEmail without Slack noise.",
+      "parameters": {
+        "sendTo": "={{ $('Config').first().json.digestEmail }}",
+        "subject": "={{ $json.subject }}",
+        "emailType": "html",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "YOUR_GMAIL_CREDENTIAL",
+          "name": "Gmail OAuth2"
+        }
+      },
+      "webhookId": "69d8d9e9-d6a4-5d6e-a24e-618c959cd1dc",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 4000
+    },
+    {
+      "id": "8dff1cf7-b5cf-5216-9c54-42aaf84478d8",
+      "name": "Cold: Keep in Sheet Only",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        5400,
+        1140
+      ],
+      "notesInFlow": true,
+      "notes": "Cold records remain searchable in Google Sheets with zero alerts.",
+      "parameters": {}
+    },
+    {
+      "id": "6a1c3942-d1f6-5128-8b63-ab6625532876",
+      "name": "Read Sheet Rows for Weekly Report",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        740,
+        1080
+      ],
+      "notesInFlow": true,
+      "notes": "Reads cumulative pipeline rows every Friday for leadership reporting.",
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config').first().json.googleSheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('Config').first().json.sheetTab }}"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL",
+          "name": "Google Sheets OAuth2"
+        }
+      },
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3
+    },
+    {
+      "id": "615a3fe1-e253-539a-b448-3ee0b2eb69be",
+      "name": "Build Weekly Executive HTML Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1000,
+        1080
+      ],
+      "notesInFlow": true,
+      "notes": "Computes cumulative Hot/Warm/Cold conversion metrics.",
+      "parameters": {
+        "jsCode": "const rows = $input.all().map((r) => r.json).filter((r) => r.domain);\nconst hot = rows.filter((r) => r.tier === 'hot').length;\nconst warm = rows.filter((r) => r.tier === 'warm').length;\nconst cold = rows.filter((r) => r.tier === 'cold').length;\nconst approved = rows.filter((r) => String(r.reviewStatus || '').startsWith('Approved')).length;\nreturn [{\n  json: {\n    subject: `[B2B Outbound] Weekly Pipeline Rollup \u2014 ${rows.length} tracked (${hot} hot, ${approved} approved)`,\n    html: `<h2>Weekly Executive Pipeline Summary</h2>` +\n      `<ul><li><b>Total Tracked Records:</b> ${rows.length}</li>` +\n      `<li><b>Hot Tier:</b> ${hot} (${approved} approved for Gmail drafts)</li>` +\n      `<li><b>Warm Tier:</b> ${warm}</li>` +\n      `<li><b>Cold Tier:</b> ${cold}</li></ul>`,\n  },\n}];"
+      }
+    },
+    {
+      "id": "0e649efd-37ba-5d90-86e8-b1f1a41d07c3",
+      "name": "Gmail: Send Weekly Pipeline Report",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1260,
+        1080
+      ],
+      "notesInFlow": true,
+      "notes": "Emails weekly pipeline health summary to digestEmail.",
+      "parameters": {
+        "sendTo": "={{ $('Config').first().json.digestEmail }}",
+        "subject": "={{ $json.subject }}",
+        "emailType": "html",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "YOUR_GMAIL_CREDENTIAL",
+          "name": "Gmail OAuth2"
+        }
+      },
+      "webhookId": "a3791e85-18de-549f-bb4a-41305f8bf3c6",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 4000
+    },
+    {
+      "id": "9878eb81-c945-56f9-92f7-f2baea03e715",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        40,
+        1520
+      ],
+      "notesInFlow": true,
+      "notes": "Catches failed runs when this workflow is set as its Error Workflow.",
+      "parameters": {}
+    },
+    {
+      "id": "242d78fa-f554-5cad-9a84-27b95a277caa",
+      "name": "Format Error Diagnostic Alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        300,
+        1520
+      ],
+      "notesInFlow": true,
+      "notes": "Extracts failing node name, error message, and execution URL.",
+      "parameters": {
+        "jsCode": "const err = $json.execution?.error || {};\nconst wfName = $json.workflow?.name || 'Workflow';\nconst lastNode = $json.execution?.lastNodeExecuted || 'Unknown node';\nconst execUrl = $json.execution?.url || '';\nreturn [{\n  json: {\n    alertText: `*Workflow Incident [${wfName}]*\\n` +\n      `\u2022 *Failed Node:* ${lastNode}\\n` +\n      `\u2022 *Error:* ${err.message || 'Unhandled execution error'}\\n` +\n      `\u2022 *Execution:* ${execUrl || 'See n8n executions log'}`,\n  },\n}];"
+      }
+    },
+    {
+      "id": "9f5f7fc2-4295-5689-a0a2-0023b6b0ebdd",
+      "name": "Slack: Ops Error Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        560,
+        1520
+      ],
+      "notesInFlow": true,
+      "notes": "Posts immediate operational incident alert to #ops-alerts.",
       "parameters": {
         "select": "channel",
         "channelId": {
           "__rl": true,
-          "value": "C0000000000",
-          "mode": "id"
+          "mode": "id",
+          "value": "C0000000000"
         },
-        "text": "={{ `*New Enriched B2B Lead:* ${$json.company_name} (${$json.domain})\\n• *Email:* ${$json.primary_email} | *Phone:* ${$json.primary_phone || 'N/A'}\\n• *Leader:* ${$json.decision_maker || 'Not listed'}\\n• *ICP Fit:* ${$json.icp_fit_summary}` }}",
+        "text": "={{ $json.alertText }}",
         "otherOptions": {}
       },
       "credentials": {
@@ -326,151 +1768,473 @@
           "name": "Slack Account"
         }
       }
-    },
-    {
-      "id": "11111111-1111-4111-8111-111111111121",
-      "name": "Log Phone & LinkedIn Leads Tab",
-      "type": "n8n-nodes-base.googleSheets",
-      "typeVersion": 4.5,
-      "position": [1940, 500],
-      "parameters": {
-        "operation": "append",
-        "documentId": {
-          "__rl": true,
-          "value": "YOUR_GOOGLE_SHEET_ID",
-          "mode": "id"
-        },
-        "sheetName": {
-          "__rl": true,
-          "value": "Phone & Social Queue",
-          "mode": "name"
-        },
-        "columns": {
-          "mappingMode": "defineBelow",
-          "value": {
-            "Company": "={{ $json.company_name }}",
-            "Domain": "={{ $json.domain }}",
-            "Phone": "={{ $json.primary_phone }}",
-            "Decision Maker": "={{ $json.decision_maker }}",
-            "LinkedIn": "={{ $json.linkedin_url }}",
-            "ICP Fit Summary": "={{ $json.icp_fit_summary }}",
-            "Address": "={{ $json.maps_address }}"
-          },
-          "matchingColumns": [],
-          "schema": []
-        },
-        "options": {}
-      },
-      "credentials": {
-        "googleSheetsOAuth2Api": {
-          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL",
-          "name": "Google Sheets OAuth2"
-        }
-      }
     }
   ],
   "connections": {
-    "Weekly Monday 8am Trigger": {
+    "Scheduled Discovery Trigger": {
       "main": [
         [
           {
-            "node": "Configure Territory & ICP Target",
+            "node": "Config",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Configure Territory & ICP Target": {
+    "Run Manually": {
       "main": [
         [
           {
-            "node": "Scrape Google Maps Businesses via Apify",
+            "node": "Config",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Scrape Google Maps Businesses via Apify": {
+    "Weekly Executive Report Trigger": {
       "main": [
         [
           {
-            "node": "Deduplicate & Filter Company Domains",
+            "node": "Config",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Deduplicate & Filter Company Domains": {
+    "Config": {
       "main": [
         [
           {
-            "node": "Any Company Websites Found?",
+            "node": "Discovery Run or Weekly Report?",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Any Company Websites Found?": {
+    "Discovery Run or Weekly Report?": {
       "main": [
         [
           {
-            "node": "Enrich Contacts & AI ICP Fit via Apify",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        []
-      ]
-    },
-    "Enrich Contacts & AI ICP Fit via Apify": {
-      "main": [
-        [
-          {
-            "node": "Merge Maps Metadata & Score Lead Tier",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Merge Maps Metadata & Score Lead Tier": {
-      "main": [
-        [
-          {
-            "node": "Has Verified Contact Email?",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Has Verified Contact Email?": {
-      "main": [
-        [
-          {
-            "node": "Append Qualified Email Leads to Google Sheets",
+            "node": "Read Existing Sheet Rows",
             "type": "main",
             "index": 0
           }
         ],
         [
           {
-            "node": "Log Phone & LinkedIn Leads Tab",
+            "node": "Read Sheet Rows for Weekly Report",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Append Qualified Email Leads to Google Sheets": {
+    "Read Existing Sheet Rows": {
       "main": [
         [
           {
-            "node": "Alert Sales Channel in Slack",
+            "node": "Start Google Maps Run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Google Maps Run": {
+      "main": [
+        [
+          {
+            "node": "Wait Before Polling Google Maps",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait Before Polling Google Maps": {
+      "main": [
+        [
+          {
+            "node": "Get Google Maps Run Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Google Maps Run Status": {
+      "main": [
+        [
+          {
+            "node": "Check Google Maps Poll & Timeout",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Google Maps Poll & Timeout": {
+      "main": [
+        [
+          {
+            "node": "Route Google Maps Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Google Maps Status": {
+      "main": [
+        [
+          {
+            "node": "Fetch Google Maps Dataset",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stop: Google Maps Failed",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait Before Polling Google Maps",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Google Maps Dataset": {
+      "main": [
+        [
+          {
+            "node": "Deduplicate Domains vs CRM & Memory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deduplicate Domains vs CRM & Memory": {
+      "main": [
+        [
+          {
+            "node": "Any Unseen Records?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any Unseen Records?": {
+      "main": [
+        [
+          {
+            "node": "Start Website Enricher Run",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Nothing New Today",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Website Enricher Run": {
+      "main": [
+        [
+          {
+            "node": "Wait Before Polling Website Enricher",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait Before Polling Website Enricher": {
+      "main": [
+        [
+          {
+            "node": "Get Website Enricher Run Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Website Enricher Run Status": {
+      "main": [
+        [
+          {
+            "node": "Check Website Enricher Poll & Timeout",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Website Enricher Poll & Timeout": {
+      "main": [
+        [
+          {
+            "node": "Route Website Enricher Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Website Enricher Status": {
+      "main": [
+        [
+          {
+            "node": "Fetch Website Enricher Dataset",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stop: Website Enricher Failed",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait Before Polling Website Enricher",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Website Enricher Dataset": {
+      "main": [
+        [
+          {
+            "node": "Rule-Based Lead Pre-Score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rule-Based Lead Pre-Score": {
+      "main": [
+        [
+          {
+            "node": "AI: Qualify & Draft Outreach",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI: Qualify & Draft Outreach",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Structured Verdict (JSON)": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI: Qualify & Draft Outreach",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI: Qualify & Draft Outreach": {
+      "main": [
+        [
+          {
+            "node": "Merge AI Verdict & Fallback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge AI Verdict & Fallback": {
+      "main": [
+        [
+          {
+            "node": "Upsert Records to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert Records to Google Sheets": {
+      "main": [
+        [
+          {
+            "node": "Route by Priority Tier",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Priority Tier": {
+      "main": [
+        [
+          {
+            "node": "Build Slack Approval Card",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Warm HTML Digest",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Cold: Keep in Sheet Only",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Slack Approval Card": {
+      "main": [
+        [
+          {
+            "node": "Slack: Review & Approve Hot Item",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack: Review & Approve Hot Item": {
+      "main": [
+        [
+          {
+            "node": "Record Human Review Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record Human Review Decision": {
+      "main": [
+        [
+          {
+            "node": "Save Review Decision to Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Review Decision to Sheets": {
+      "main": [
+        [
+          {
+            "node": "Approved for Gmail Draft?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved for Gmail Draft?": {
+      "main": [
+        [
+          {
+            "node": "Gmail: Create Personalized Outreach Draft",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Dismissed or No Recipient Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Warm HTML Digest": {
+      "main": [
+        [
+          {
+            "node": "Gmail: Send Warm Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Sheet Rows for Weekly Report": {
+      "main": [
+        [
+          {
+            "node": "Build Weekly Executive HTML Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Weekly Executive HTML Report": {
+      "main": [
+        [
+          {
+            "node": "Gmail: Send Weekly Pipeline Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Format Error Diagnostic Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Error Diagnostic Alert": {
+      "main": [
+        [
+          {
+            "node": "Slack: Ops Error Alert",
             "type": "main",
             "index": 0
           }

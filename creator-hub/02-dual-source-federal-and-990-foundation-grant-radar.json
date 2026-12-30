@@ -1,83 +1,243 @@
 {
-  "name": "Monitor US federal grants and IRS 990 private foundations via Apify with Google Sheets & Slack alerts",
+  "name": "Find US federal grants & IRS 990 foundations via Apify, qualify with OpenAI, and draft LOIs",
   "nodes": [
     {
-      "id": "22222222-2222-4222-8222-222222222201",
-      "name": "Workflow Overview & Setup",
+      "id": "4522ce8f-c339-5ff0-b66f-45597d4e48ff",
+      "name": "Note: Workflow Overview & Setup",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
-      "position": [-460, 80],
+      "position": [
+        -580,
+        80
+      ],
       "parameters": {
-        "width": 500,
-        "height": 640,
-        "content": "## Dual-Source US Federal & Private Foundation Grant Radar (Apify + Sheets + Slack)\n\n### How it works\nNonprofits, research labs, universities, and deep-tech startups often miss funding because public federal grants and private philanthropic foundations live in completely separate databases. Every Monday morning, this workflow runs a unified grant-discovery pass using two specialized Apify Actors: **US Federal Grants & Contracts AI Bid Enricher** (`humdinger/us-federal-grants-contracts-ai-bid-enricher`) for live Grants.gov and Federal Register notices, and **US Nonprofit 990 & Foundation Grantmaker Finder** (`humdinger/us-nonprofit-990-foundation-grantmaker-finder`) across 1.8M+ IRS tax-exempt filings and 181k+ Form 990-PF grantmakers. A normalization Code node unifies both streams into one funding schema, and an `IF` node routes high-priority opportunities to Slack while archiving all matched funders to Google Sheets.\n\n### Setup\n1. Create an **HTTP Header Auth** credential named `Apify API Header Auth` (`Authorization: Bearer YOUR_APIFY_TOKEN`) and attach it to both Apify HTTP Request nodes.\n2. Connect **Google Sheets OAuth2** and set `YOUR_GOOGLE_SHEET_ID` (with a `Grant Pipeline` tab).\n3. Connect **Slack API** and select your grants or capture channel.\n\n### Customization\nUpdate **Set Mission & Grant Filters** with your organization's mission, focus keywords, target US state, and minimum foundation asset floor."
+        "width": 520,
+        "height": 780,
+        "content": "## Dual-Source US Federal Grants & IRS 990 Foundation Capture Engine (Apify + OpenAI + HITL)\n\n### How it works\nNonprofits, research labs, and climate/deep-tech teams miss non-dilutive capital because federal grants and private IRS Form 990-PF foundations sit in disconnected silos. This workflow polls two asynchronous Apify runs\u2014**US Federal Grants & Contracts AI Bid Enricher** (`humdinger/us-federal-grants-contracts-ai-bid-enricher`) and **US Nonprofit 990 & Foundation Grantmaker Finder** (`humdinger/us-nonprofit-990-foundation-grantmaker-finder` across `1.8M+` filings and `181k+` grantmakers)\u2014unifies both schemas, deduplicates against your **Google Sheets** pipeline and `$getWorkflowStaticData`, scores mission alignment and urgency with **OpenAI Structured Output**, upserts via `appendOrUpdate`, pauses **Hot** funders in Slack (`sendAndWait` **Approve LOI Brief / Dismiss**) to auto-create **Gmail LOI / capture brief drafts**, and includes a Friday rollup plus **Error Trigger** alerts.\n\n### Setup\n1. Configure **HTTP Header Auth** (`Authorization: Bearer YOUR_APIFY_TOKEN`) on all Apify HTTP Request nodes.\n2. Connect **Google Sheets OAuth2**, **OpenAI**, **Slack**, and **Gmail OAuth2** credentials.\n3. Update `googleSheetId`, `sheetTab`, `slackChannelId`, and `digestEmail` in **Config**.\n\n### Customization\nEdit `focusKeyword`, `organizationMission`, `foundationState`, and `minFoundationAssetsUsd` in **Config**."
       }
     },
     {
-      "id": "22222222-2222-4222-8222-222222222202",
-      "name": "Section 1 Note",
+      "id": "d2229b9f-6804-5765-9d9d-4c449f7e0f7b",
+      "name": "Note: 1. Multi-Trigger & Mission Config",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
-      "position": [120, 80],
+      "position": [
+        20,
+        80
+      ],
       "parameters": {
-        "color": 5,
-        "width": 680,
-        "height": 180,
-        "content": "### 1. Mission Profile & Federal Grants Discovery\nDefines your organization's mission and capability profile once, then queries live US federal funding opportunities across Grants.gov and the Federal Register with AI bid-fit and eligibility extraction."
-      }
-    },
-    {
-      "id": "22222222-2222-4222-8222-222222222203",
-      "name": "Section 2 Note",
-      "type": "n8n-nodes-base.stickyNote",
-      "typeVersion": 1,
-      "position": [860, 80],
-      "parameters": {
-        "color": 4,
-        "width": 540,
-        "height": 180,
-        "content": "### 2. IRS Form 990-PF Foundation Discovery & Merge\nSearches 181,000+ active US private grantmaking foundations with ProPublica Form 990 PDF links and unifies federal notices + private foundations into a single CRM-ready funding table."
-      }
-    },
-    {
-      "id": "22222222-2222-4222-8222-222222222204",
-      "name": "Section 3 Note",
-      "type": "n8n-nodes-base.stickyNote",
-      "typeVersion": 1,
-      "position": [1460, 80],
-      "parameters": {
-        "color": 6,
         "width": 640,
-        "height": 180,
-        "content": "### 3. Grant Pipeline Logging & High-Priority Alerts\nLogs every matched federal notice and private foundation into Google Sheets, then sends immediate Slack alerts for active federal deadlines and major `$1M+` grantmaking foundations."
+        "height": 190,
+        "content": "### 1. Multi-Trigger Entry & Mission Profile\nRuns Monday discovery, manual on-demand checks, and Friday grant-pipeline rollups from a single **Config** profile.",
+        "color": 5
       }
     },
     {
-      "id": "22222222-2222-4222-8222-222222222211",
-      "name": "Weekly Funding Radar Trigger",
+      "id": "71bad34d-a7ce-5fe8-8e5a-94d332b7b788",
+      "name": "Note: 2. Sheet Lookup & Async Federal Poll",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        720,
+        80
+      ],
+      "parameters": {
+        "width": 1540,
+        "height": 190,
+        "content": "### 2. Existing Pipeline Read & Async Federal Grants Polling\nReads tracked `opportunityKey` rows (`alwaysOutputData: true`) and polls `humdinger/us-federal-grants-contracts-ai-bid-enricher`.",
+        "color": 4
+      }
+    },
+    {
+      "id": "0b35cf42-9416-5748-be20-9ecd15409ca5",
+      "name": "Note: 3. Async IRS 990-PF Poll & Dedupe",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2300,
+        80
+      ],
+      "parameters": {
+        "width": 1780,
+        "height": 190,
+        "content": "### 3. Async IRS Form 990-PF Foundation Polling & 2-Layer Deduplication\nPolls `humdinger/us-nonprofit-990-foundation-grantmaker-finder`, unifies federal + foundation records, and drops previously seen keys.",
+        "color": 3
+      }
+    },
+    {
+      "id": "9e8056a3-6288-502c-bf44-d3d01870b23f",
+      "name": "Note: 4. Rule + LangChain Grant Analyst",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        4120,
+        80
+      ],
+      "parameters": {
+        "width": 740,
+        "height": 190,
+        "content": "### 4. Deadline/Asset Pre-Score & LangChain LOI Writer\nScores funding scale and deadline proximity, then generates structured eligibility risks and LOI/capture drafts via OpenAI.",
+        "color": 6
+      }
+    },
+    {
+      "id": "787fac85-252c-5584-b048-1d1497a6433c",
+      "name": "Note: 5. Idempotent Grant Upsert & Tiering",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        4900,
+        80
+      ],
+      "parameters": {
+        "width": 460,
+        "height": 190,
+        "content": "### 5. Google Sheets Upsert & Priority Tiering\nUpserts every funder on `opportunityKey` (`appendOrUpdate`) and routes `Hot`, `Warm`, and `Cold` matches.",
+        "color": 5
+      }
+    },
+    {
+      "id": "f9e04406-2af7-5374-8e36-84da098be7b2",
+      "name": "Note: 6. Slack Capture Gate & Gmail LOI Draft",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        5400,
+        80
+      ],
+      "parameters": {
+        "width": 1380,
+        "height": 190,
+        "content": "### 6. Human-in-the-Loop Capture Approval -> Gmail LOI / Bid Draft\nSends Hot opportunities to Slack (`Approve LOI Draft` / `Dismiss`), records the decision in Sheets, and creates a Gmail draft.",
+        "color": 4
+      }
+    },
+    {
+      "id": "2e5dd34e-4281-5717-9b62-50b5f2bca16d",
+      "name": "Note: 7. Warm Grant Digest & Cold Log",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        5400,
+        760
+      ],
+      "parameters": {
+        "width": 620,
+        "height": 160,
+        "content": "### 7. Warm Funding Digest & Cold Archive\nEmails a single HTML table of Warm grantmakers while keeping lower-fit funders archived in Sheets.",
+        "color": 2
+      }
+    },
+    {
+      "id": "b3f17ddc-9896-5f5c-9499-89d767fb0991",
+      "name": "Note: 8. Weekly Capture Rollup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        720,
+        880
+      ],
+      "parameters": {
+        "width": 760,
+        "height": 160,
+        "content": "### 8. Friday Grant Capture Rollup\nEmails weekly federal + private foundation pipeline totals to leadership.",
+        "color": 6
+      }
+    },
+    {
+      "id": "89bcf29e-661e-5753-ba2a-1e28fe9751f1",
+      "name": "Note: 9. Error Trigger Incident Lane",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        20,
+        1320
+      ],
+      "parameters": {
+        "width": 760,
+        "height": 160,
+        "content": "### 9. Dedicated Error Trigger & Ops Alerting\nAlerts Slack immediately if any upstream run or credential fails.",
+        "color": 7
+      }
+    },
+    {
+      "id": "536abd7e-be35-5c16-97e3-1daeb4fe00b6",
+      "name": "Scheduled Discovery Trigger",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [140, 360],
+      "position": [
+        40,
+        320
+      ],
+      "notesInFlow": true,
+      "notes": "Runs automated discovery & enrichment on Monday mornings.",
       "parameters": {
         "rule": {
           "interval": [
             {
               "field": "weeks",
               "weeksInterval": 1,
-              "triggerAtDay": [1],
-              "triggerAtHour": 7,
-              "triggerAtMinute": 30
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 8,
+              "triggerAtMinute": 0
             }
           ]
         }
       }
     },
     {
-      "id": "22222222-2222-4222-8222-222222222212",
-      "name": "Set Mission & Grant Filters",
+      "id": "dc3dfe08-17e1-55e7-8358-18f76f00e558",
+      "name": "Run Manually",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        40,
+        480
+      ],
+      "notesInFlow": true,
+      "notes": "One-click manual test execution using Config parameters.",
+      "parameters": {}
+    },
+    {
+      "id": "965a0f6f-0bfb-5d5a-84fc-b52386795a7d",
+      "name": "Weekly Executive Report Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        40,
+        640
+      ],
+      "notesInFlow": true,
+      "notes": "Fires Friday 4pm to email an HTML executive pipeline rollup.",
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [
+                5
+              ],
+              "triggerAtHour": 16,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "af494f95-e972-581a-8765-84741a5e044d",
+      "name": "Config",
       "type": "n8n-nodes-base.set",
       "typeVersion": 3.4,
-      "position": [360, 360],
+      "position": [
+        280,
+        480
+      ],
+      "notesInFlow": true,
+      "notes": "Single source of truth for search filters, Sheet IDs, and thresholds.",
       "parameters": {
         "assignments": {
           "assignments": [
@@ -88,22 +248,70 @@
               "type": "string"
             },
             {
-              "id": "g-mission",
+              "id": "g-mis",
               "name": "organizationMission",
-              "value": "501(c)(3) nonprofit delivering robotics, AI literacy, and technical apprenticeships for underserved high school students",
+              "value": "501(c)(3) nonprofit delivering robotics, AI literacy, and technical apprenticeships for underserved high school students.",
               "type": "string"
             },
             {
-              "id": "g-state",
+              "id": "g-st",
               "name": "foundationState",
               "value": "CA",
               "type": "string"
             },
             {
-              "id": "g-assets",
+              "id": "g-min",
               "name": "minFoundationAssetsUsd",
               "value": 1000000,
               "type": "number"
+            },
+            {
+              "id": "g-poll",
+              "name": "maxPollAttempts",
+              "value": 24,
+              "type": "number"
+            },
+            {
+              "id": "g-hot",
+              "name": "hotThreshold",
+              "value": 72,
+              "type": "number"
+            },
+            {
+              "id": "g-warm",
+              "name": "warmThreshold",
+              "value": 48,
+              "type": "number"
+            },
+            {
+              "id": "g-sheet",
+              "name": "googleSheetId",
+              "value": "YOUR_GOOGLE_SHEET_ID",
+              "type": "string"
+            },
+            {
+              "id": "g-tab",
+              "name": "sheetTab",
+              "value": "Grant Pipeline",
+              "type": "string"
+            },
+            {
+              "id": "g-slack",
+              "name": "slackChannelId",
+              "value": "C0000000000",
+              "type": "string"
+            },
+            {
+              "id": "g-cap",
+              "name": "captureLeadEmail",
+              "value": "grants-team@yourorg.org",
+              "type": "string"
+            },
+            {
+              "id": "g-dig",
+              "name": "digestEmail",
+              "value": "grants-team@yourorg.org",
+              "type": "string"
             }
           ]
         },
@@ -111,116 +319,63 @@
       }
     },
     {
-      "id": "22222222-2222-4222-8222-222222222213",
-      "name": "Fetch Live US Federal Grants via Apify",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [600, 360],
+      "id": "233afbc6-7b17-5969-920c-caa16f7a39d1",
+      "name": "Discovery Run or Weekly Report?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        500,
+        480
+      ],
+      "notesInFlow": true,
+      "notes": "Routes weekly rollup runs to reporting; others run discovery.",
       "parameters": {
-        "method": "POST",
-        "url": "https://api.apify.com/v2/acts/humdinger~us-federal-grants-contracts-ai-bid-enricher/run-sync-get-dataset-items",
-        "authentication": "predefinedCredentialType",
-        "nodeCredentialType": "httpHeaderAuth",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
+        "conditions": {
+          "options": {
+            "version": 2,
+            "leftValue": "",
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "combinator": "and",
+          "conditions": [
             {
-              "name": "Content-Type",
-              "value": "application/json"
+              "id": "4fb3dfd4-a64c-5286-b9a6-0be5ae0e94d0",
+              "leftValue": "={{ $('Weekly Executive Report Trigger').isExecuted }}",
+              "rightValue": false,
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
             }
           ]
         },
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ keyword: $json.focusKeyword, bidderProfile: $json.organizationMission, limit: 5 }) }}",
-        "options": {
-          "timeout": 180000
-        }
-      },
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "APIFY_HEADER_AUTH_CREDENTIAL",
-          "name": "Apify API Header Auth"
-        }
+        "options": {}
       }
     },
     {
-      "id": "22222222-2222-4222-8222-222222222214",
-      "name": "Search IRS 990 Grantmaking Foundations via Apify",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [880, 360],
-      "parameters": {
-        "method": "POST",
-        "url": "https://api.apify.com/v2/acts/humdinger~us-nonprofit-990-foundation-grantmaker-finder/run-sync-get-dataset-items",
-        "authentication": "predefinedCredentialType",
-        "nodeCredentialType": "httpHeaderAuth",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "Content-Type",
-              "value": "application/json"
-            }
-          ]
-        },
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ query: $('Set Mission & Grant Filters').first().json.focusKeyword, applicantMission: $('Set Mission & Grant Filters').first().json.organizationMission, state: $('Set Mission & Grant Filters').first().json.foundationState, onlyGrantmakers: true, minAssets: $('Set Mission & Grant Filters').first().json.minFoundationAssetsUsd, includeLatestFilings: true, limit: 8 }) }}",
-        "options": {
-          "timeout": 180000
-        }
-      },
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "APIFY_HEADER_AUTH_CREDENTIAL",
-          "name": "Apify API Header Auth"
-        }
-      }
-    },
-    {
-      "id": "22222222-2222-4222-8222-222222222215",
-      "name": "Unify Federal Notices & 990 Foundations",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [1140, 360],
-      "parameters": {
-        "jsCode": "const unified = [];\n\nfor (const item of $('Fetch Live US Federal Grants via Apify').all()) {\n  const g = item.json;\n  if (!g.notice_id && !g.title) continue;\n  unified.push({\n    json: {\n      funding_channel: 'Federal Grant / Notice',\n      identifier: g.notice_id || '',\n      funder_or_agency: g.agency || 'US Federal Agency',\n      opportunity_title: g.title || '',\n      funding_metric: g.estimated_funding_or_value || 'See notice',\n      deadline_or_period: g.close_date || g.posted_date || '',\n      ai_fit_summary: g.plain_summary || '',\n      outreach_or_eligibility: Array.isArray(g.eligibility_requirements) ? g.eligibility_requirements.join('; ') : '',\n      url: g.url || '',\n      is_high_priority: Boolean(g.close_date),\n    },\n  });\n}\n\nfor (const item of $input.all()) {\n  const f = item.json;\n  if (!f.ein && !f.name) continue;\n  const grantsPaid = Number(f.latest_grants_paid_usd || 0);\n  unified.push({\n    json: {\n      funding_channel: 'Private Foundation (IRS 990-PF)',\n      identifier: f.ein || '',\n      funder_or_agency: `${f.name} (${f.state || 'US'})`,\n      opportunity_title: f.grantmaking_focus_summary || 'Philanthropic Grantmaker',\n      funding_metric: grantsPaid > 0 ? `$${grantsPaid.toLocaleString()} annual grants` : `$${Number(f.asset_amount_usd || 0).toLocaleString()} assets`,\n      deadline_or_period: f.latest_tax_period || 'Rolling LOI',\n      ai_fit_summary: f.mission_alignment_summary || f.grantmaking_focus_summary || '',\n      outreach_or_eligibility: f.recommended_outreach_angle || '',\n      url: f.latest_990_pdf_url || f.propublica_profile_url || '',\n      is_high_priority: grantsPaid >= 1000000 || Number(f.asset_amount_usd || 0) >= 10000000,\n    },\n  });\n}\n\nreturn unified;"
-      }
-    },
-    {
-      "id": "22222222-2222-4222-8222-222222222216",
-      "name": "Append All Funders to Google Sheets",
+      "id": "408be3d1-564d-58d8-b5c2-207d1bedb19b",
+      "name": "Read Existing Sheet Rows",
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
-      "position": [1460, 360],
+      "position": [
+        740,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Loads existing keys so previously processed rows are skipped.",
       "parameters": {
-        "operation": "append",
+        "operation": "read",
         "documentId": {
           "__rl": true,
-          "value": "YOUR_GOOGLE_SHEET_ID",
-          "mode": "id"
+          "mode": "id",
+          "value": "={{ $('Config').first().json.googleSheetId }}"
         },
         "sheetName": {
           "__rl": true,
-          "value": "Grant Pipeline",
-          "mode": "name"
-        },
-        "columns": {
-          "mappingMode": "defineBelow",
-          "value": {
-            "Channel": "={{ $json.funding_channel }}",
-            "ID or EIN": "={{ $json.identifier }}",
-            "Funder": "={{ $json.funder_or_agency }}",
-            "Focus or Title": "={{ $json.opportunity_title }}",
-            "Funding Scale": "={{ $json.funding_metric }}",
-            "Deadline / Tax Period": "={{ $json.deadline_or_period }}",
-            "AI Fit Summary": "={{ $json.ai_fit_summary }}",
-            "Outreach / Eligibility": "={{ $json.outreach_or_eligibility }}",
-            "Reference URL": "={{ $json.url }}"
-          },
-          "matchingColumns": [],
-          "schema": []
+          "mode": "name",
+          "value": "={{ $('Config').first().json.sheetTab }}"
         },
         "options": {}
       },
@@ -229,53 +384,1357 @@
           "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL",
           "name": "Google Sheets OAuth2"
         }
+      },
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3
+    },
+    {
+      "id": "b2dc91e8-c2b0-54d8-bd45-f6b9412f9667",
+      "name": "Start Federal Grants Run",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Start humdinger~us-federal-grants-contracts-ai-bid-enricher asynchronously via Apify /runs API.",
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/humdinger~us-federal-grants-contracts-ai-bid-enricher/runs",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ keyword: $('Config').first().json.focusKeyword, bidderProfile: $('Config').first().json.organizationMission, limit: 8 }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "APIFY_HEADER_AUTH_CREDENTIAL",
+          "name": "Apify API Header Auth"
+        }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "id": "6b009ed1-3de8-52f6-9ac5-3c656cf985a1",
+      "name": "Wait Before Polling Federal Grants",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1180,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Pause between status checks to avoid rate-limiting Apify.",
+      "parameters": {
+        "amount": 5,
+        "unit": "seconds"
+      },
+      "webhookId": "cd6bfaa9-218a-551a-982f-4a5f6f4065a9"
+    },
+    {
+      "id": "d6b9376c-5f6f-5ef9-86e6-1aa8c82143a2",
+      "name": "Get Federal Grants Run Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1400,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Fetch current Actor run state and defaultDatasetId.",
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.apify.com/v2/actor-runs/{{ $json.runId || $json.data.id }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "APIFY_HEADER_AUTH_CREDENTIAL",
+          "name": "Apify API Header Auth"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "88d142a1-b987-5d2a-9a5b-47128848d366",
+      "name": "Check Federal Grants Poll & Timeout",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1620,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Increment pollAttempt and enforce maxPollAttempts ceiling.",
+      "parameters": {
+        "jsCode": "const pollStore = $getWorkflowStaticData('node');\nconst waitItems = $('Wait Before Polling Federal Grants').all();\nconst prev = waitItems[waitItems.length - 1]?.json || {};\nconst runData = $json.data || $json;\nconst runId = String(runData.id || prev.runId || prev.data?.id || '');\nconst datasetId = String(\n  runData.defaultDatasetId || prev.datasetId || prev.data?.defaultDatasetId || ''\n);\nconst status = String(runData.status || 'UNKNOWN').toUpperCase();\nconst attemptKey = `${$execution.id}:${runId || 'pending'}`;\nconst pollAttempt = Math.max(Number(prev.pollAttempt || 0), Number(pollStore[attemptKey] || 0)) + 1;\npollStore[attemptKey] = pollAttempt;\nconst storeKeys = Object.keys(pollStore);\nif (storeKeys.length > 50) {\n  for (const oldKey of storeKeys.slice(0, storeKeys.length - 50)) delete pollStore[oldKey];\n}\nconst maxPollAttempts = Number($('Config').first().json.maxPollAttempts || 24);\nlet route = 'running';\nif (status === 'SUCCEEDED') {\n  route = 'succeeded';\n} else if (\n  ['FAILED', 'ABORTED', 'TIMED-OUT'].includes(status) ||\n  pollAttempt >= maxPollAttempts\n) {\n  route = 'failed';\n}\nreturn [{ json: { runId, datasetId, status, pollAttempt, maxPollAttempts, route } }];"
       }
     },
     {
-      "id": "22222222-2222-4222-8222-222222222217",
-      "name": "High-Priority Funder or Active Deadline?",
-      "type": "n8n-nodes-base.if",
+      "id": "564173a6-0360-5f3d-9234-e296ca390f36",
+      "name": "Route Federal Grants Status",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1840,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Succeeded -> dataset, Failed/Timeout -> error, Running -> wait.",
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "Succeeded",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "version": 2,
+                  "leftValue": "",
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "36794163-ebd1-5318-add0-5ce1d0fad337",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "succeeded",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "Failed",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "version": 2,
+                  "leftValue": "",
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "e2091063-3489-5ea2-bd24-2826a817bebf",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "failed",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "Still running",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "version": 2,
+                  "leftValue": "",
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "ac0427f0-c2fc-5f4f-9e8f-cf91273b7b13",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "running",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "4113011c-ae5e-58e2-9d85-0ef033ab260b",
+      "name": "Stop: Federal Grants Failed",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        2060,
+        540
+      ],
+      "notesInFlow": true,
+      "notes": "Raise explicit execution error so Error Trigger alerts Ops.",
+      "parameters": {
+        "errorMessage": "=Apify Federal Grants run {{ $json.runId }} failed or exceeded {{ $json.maxPollAttempts }} polls (last status: {{ $json.status }})."
+      }
+    },
+    {
+      "id": "e51bdd46-a690-5b5e-b079-87ee744a2145",
+      "name": "Fetch Federal Grants Dataset",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2060,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Download clean dataset items from completed Apify run.",
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.apify.com/v2/datasets/{{ $json.datasetId }}/items?clean=true",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "APIFY_HEADER_AUTH_CREDENTIAL",
+          "name": "Apify API Header Auth"
+        }
+      },
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "id": "93644080-3cee-5b25-a87a-de7e0e62545f",
+      "name": "Start IRS 990 Foundations Run",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2320,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Start humdinger~us-nonprofit-990-foundation-grantmaker-finder asynchronously via Apify /runs API.",
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/humdinger~us-nonprofit-990-foundation-grantmaker-finder/runs",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ query: $('Config').first().json.focusKeyword, applicantMission: $('Config').first().json.organizationMission, state: $('Config').first().json.foundationState, onlyGrantmakers: true, minAssets: $('Config').first().json.minFoundationAssetsUsd, includeLatestFilings: true, limit: 10 }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "APIFY_HEADER_AUTH_CREDENTIAL",
+          "name": "Apify API Header Auth"
+        }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "id": "89f6e8fa-4afe-50ed-b8da-a1482dc07a96",
+      "name": "Wait Before Polling IRS 990 Foundations",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2540,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Pause between status checks to avoid rate-limiting Apify.",
+      "parameters": {
+        "amount": 5,
+        "unit": "seconds"
+      },
+      "webhookId": "4804019d-0856-59c6-8f68-7e27b8fa62b7"
+    },
+    {
+      "id": "47929abc-3fb8-5a29-825b-e90c60a0cef9",
+      "name": "Get IRS 990 Foundations Run Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2760,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Fetch current Actor run state and defaultDatasetId.",
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.apify.com/v2/actor-runs/{{ $json.runId || $json.data.id }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "APIFY_HEADER_AUTH_CREDENTIAL",
+          "name": "Apify API Header Auth"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "id": "e50f8145-1239-564b-9572-e6d9a8eb3c48",
+      "name": "Check IRS 990 Foundations Poll & Timeout",
+      "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [1700, 360],
+      "position": [
+        2980,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Increment pollAttempt and enforce maxPollAttempts ceiling.",
+      "parameters": {
+        "jsCode": "const pollStore = $getWorkflowStaticData('node');\nconst waitItems = $('Wait Before Polling IRS 990 Foundations').all();\nconst prev = waitItems[waitItems.length - 1]?.json || {};\nconst runData = $json.data || $json;\nconst runId = String(runData.id || prev.runId || prev.data?.id || '');\nconst datasetId = String(\n  runData.defaultDatasetId || prev.datasetId || prev.data?.defaultDatasetId || ''\n);\nconst status = String(runData.status || 'UNKNOWN').toUpperCase();\nconst attemptKey = `${$execution.id}:${runId || 'pending'}`;\nconst pollAttempt = Math.max(Number(prev.pollAttempt || 0), Number(pollStore[attemptKey] || 0)) + 1;\npollStore[attemptKey] = pollAttempt;\nconst storeKeys = Object.keys(pollStore);\nif (storeKeys.length > 50) {\n  for (const oldKey of storeKeys.slice(0, storeKeys.length - 50)) delete pollStore[oldKey];\n}\nconst maxPollAttempts = Number($('Config').first().json.maxPollAttempts || 24);\nlet route = 'running';\nif (status === 'SUCCEEDED') {\n  route = 'succeeded';\n} else if (\n  ['FAILED', 'ABORTED', 'TIMED-OUT'].includes(status) ||\n  pollAttempt >= maxPollAttempts\n) {\n  route = 'failed';\n}\nreturn [{ json: { runId, datasetId, status, pollAttempt, maxPollAttempts, route } }];"
+      }
+    },
+    {
+      "id": "bbfe5850-f367-561c-b39a-d538c7840cb2",
+      "name": "Route IRS 990 Foundations Status",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        3200,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Succeeded -> dataset, Failed/Timeout -> error, Running -> wait.",
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "Succeeded",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "version": 2,
+                  "leftValue": "",
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "a3dfdb1b-3c24-5078-b3ad-239441714d82",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "succeeded",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "Failed",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "version": 2,
+                  "leftValue": "",
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "33a468f7-eb6b-50b7-9a73-10c5c4b59cd2",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "failed",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "Still running",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "version": 2,
+                  "leftValue": "",
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "8a6765a7-a0c1-58d9-96ba-c9f986b2df07",
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "running",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "9d9838a3-258d-5ee9-8031-4a1ccd687021",
+      "name": "Stop: IRS 990 Foundations Failed",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        3420,
+        540
+      ],
+      "notesInFlow": true,
+      "notes": "Raise explicit execution error so Error Trigger alerts Ops.",
+      "parameters": {
+        "errorMessage": "=Apify IRS 990 Foundations run {{ $json.runId }} failed or exceeded {{ $json.maxPollAttempts }} polls (last status: {{ $json.status }})."
+      }
+    },
+    {
+      "id": "b5653c02-fc5c-5c1d-9315-b9a5da8af6ee",
+      "name": "Fetch IRS 990 Foundations Dataset",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3420,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Download clean dataset items from completed Apify run.",
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.apify.com/v2/datasets/{{ $json.datasetId }}/items?clean=true",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "APIFY_HEADER_AUTH_CREDENTIAL",
+          "name": "Apify API Header Auth"
+        }
+      },
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "id": "e293f8dc-cd47-5b84-a191-75fd1489a83c",
+      "name": "Unify & Deduplicate Funders vs Sheet",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3680,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Normalizes federal + IRS 990-PF records and drops keys already tracked.",
+      "parameters": {
+        "jsCode": "const existingKeys = new Set(\n  $('Read Existing Sheet Rows').all()\n    .map((r) => String(r.json.opportunityKey || '').trim().toLowerCase())\n    .filter(Boolean)\n);\nconst staticData = $getWorkflowStaticData('global');\nconst memList = Array.isArray(staticData.seenGrantKeys) ? staticData.seenGrantKeys : [];\nconst memSet = new Set(memList);\nconst batchSeen = new Set();\nconst unified = [];\n\nfor (const item of $('Fetch Federal Grants Dataset').all()) {\n  const g = item.json || {};\n  const rawId = String(g.notice_id || g.title || '').trim();\n  if (!rawId) continue;\n  const key = `fed:${rawId.toLowerCase()}`;\n  if (existingKeys.has(key) || memSet.has(key) || batchSeen.has(key)) continue;\n  batchSeen.add(key);\n  unified.push({\n    opportunityKey: key,\n    fundingChannel: 'Federal Grant / Notice',\n    funderName: g.agency || 'US Federal Agency',\n    opportunityTitle: g.title || rawId,\n    fundingScale: g.estimated_funding_or_value || 'See solicitation',\n    numericScaleUsd: 250000,\n    deadlineOrPeriod: g.close_date || g.posted_date || 'Open',\n    hasActiveDeadline: Boolean(g.close_date),\n    actorSummary: g.plain_summary || '',\n    eligibilityNotes: Array.isArray(g.eligibility_requirements) ? g.eligibility_requirements.join('; ') : '',\n    referenceUrl: g.url || '',\n  });\n}\n\nfor (const item of $input.all()) {\n  const f = item.json || {};\n  const rawEin = String(f.ein || f.name || '').trim();\n  if (!rawEin) continue;\n  const key = `990:${rawEin.toLowerCase()}`;\n  if (existingKeys.has(key) || memSet.has(key) || batchSeen.has(key)) continue;\n  batchSeen.add(key);\n  const grantsPaid = Number(f.latest_grants_paid_usd || 0);\n  const assets = Number(f.asset_amount_usd || 0);\n  unified.push({\n    opportunityKey: key,\n    fundingChannel: 'Private Foundation (IRS 990-PF)',\n    funderName: `${f.name || rawEin} (${f.state || 'US'})`,\n    opportunityTitle: f.grantmaking_focus_summary || 'Philanthropic Grantmaker',\n    fundingScale: grantsPaid > 0 ? `$${grantsPaid.toLocaleString()} annual grants` : `$${assets.toLocaleString()} assets`,\n    numericScaleUsd: grantsPaid > 0 ? grantsPaid : assets * 0.05,\n    deadlineOrPeriod: String(f.latest_tax_period || 'Rolling LOI'),\n    hasActiveDeadline: grantsPaid >= 500000,\n    actorSummary: f.mission_alignment_summary || f.grantmaking_focus_summary || '',\n    eligibilityNotes: f.recommended_outreach_angle || '',\n    referenceUrl: f.latest_990_pdf_url || f.propublica_profile_url || '',\n  });\n}\n\nif (unified.length === 0) {\n  return [{ json: { _empty: true } }];\n}\nstaticData.seenGrantKeys = [...new Set([...memList, ...unified.map((u) => u.opportunityKey)])].slice(-5000);\nreturn unified.map((u) => ({ json: { ...u, _empty: false } }));"
+      }
+    },
+    {
+      "id": "fa6a6e42-c982-5bb4-9b3a-450c3a6c5878",
+      "name": "Any Unseen Records?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3900,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Routes empty/duplicate runs cleanly to Nothing New Today.",
       "parameters": {
         "conditions": {
           "options": {
-            "caseSensitive": true,
+            "version": 2,
             "leftValue": "",
-            "typeValidation": "strict",
-            "version": 2
+            "caseSensitive": true,
+            "typeValidation": "strict"
           },
+          "combinator": "and",
           "conditions": [
             {
-              "id": "cond-grant-priority",
-              "leftValue": "={{ $json.is_high_priority }}",
+              "id": "70c9d4e6-4adf-5412-adb0-055f072c284a",
+              "leftValue": "={{ Boolean($json._empty) }}",
+              "rightValue": false,
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "d0b48919-b8e9-59e9-b29e-ced14d3ed092",
+      "name": "Nothing New Today",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        4120,
+        560
+      ],
+      "notesInFlow": true,
+      "notes": "Clean exit when all returned funders already exist in Sheet.",
+      "parameters": {}
+    },
+    {
+      "id": "c91831e7-6cf0-543d-93e7-c3261938e237",
+      "name": "Rule-Based Funding Pre-Score",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4140,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Weights active federal close dates and $1M+ foundation annual grant payouts.",
+      "parameters": {
+        "jsCode": "return $input.all().map(({ json }) => {\n  let ruleScore = 35;\n  const reasons = [];\n  if (json.hasActiveDeadline) { ruleScore += 25; reasons.push('active deadline or $500k+ annual payout'); }\n  if (Number(json.numericScaleUsd || 0) >= 1000000) { ruleScore += 25; reasons.push('$1M+ funding scale'); }\n  if (json.actorSummary) { ruleScore += 15; reasons.push('enriched program summary'); }\n  return {\n    json: {\n      ...json,\n      ruleScore: Math.min(100, ruleScore),\n      ruleReasons: reasons.join(', ') || 'matched mission keyword',\n    },\n  };\n});"
+      }
+    },
+    {
+      "id": "6264545a-d8a3-5bbe-8cf8-a79c36386eb1",
+      "name": "AI: Qualify & Draft Outreach",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.7,
+      "position": [
+        4380,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Scores fit (0-100) and drafts bespoke 1:1 outreach JSON; errors fall through.",
+      "parameters": {
+        "promptType": "define",
+        "hasOutputParser": true,
+        "batching": {
+          "batchSize": 5,
+          "delayBetweenBatches": 1000
+        },
+        "messages": {
+          "messageValues": [
+            {
+              "type": "SystemMessagePromptTemplate",
+              "message": "You are a senior grant capture director. Evaluate each federal solicitation or IRS Form 990-PF private foundation against the applicant's mission using only facts in the record, flag eligibility risks, and draft a concise Letter of Inquiry (LOI) / bid capture brief."
+            }
+          ]
+        },
+        "text": "=Applicant Mission:\n{{ $('Config').first().json.organizationMission }}\n\nRule Pre-Score: {{ $json.ruleScore }}/100 ({{ $json.ruleReasons }})\n\nFunding Record:\n{{ JSON.stringify($json) }}\n\nReturn fitScore (0-100), captureSummary, eligibilityRisks, loiSubject, and loiBody."
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "01687c5d-a9be-5bdf-a9cf-451e33822da1",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        4300,
+        580
+      ],
+      "notesInFlow": true,
+      "notes": "Default gpt-4o-mini model; swappable for Gemini or Ollama.",
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4o-mini"
+        },
+        "options": {
+          "temperature": 0.2
+        }
+      },
+      "credentials": {
+        "openAiApi": {
+          "id": "YOUR_OPENAI_CREDENTIAL",
+          "name": "OpenAI Account"
+        }
+      }
+    },
+    {
+      "id": "1e2071ab-a4de-570f-9d5e-2ebc7ae8475c",
+      "name": "Parse Structured Verdict (JSON)",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [
+        4520,
+        580
+      ],
+      "notesInFlow": true,
+      "notes": "Enforces strict JSON schema on fitScore, tier, and draft fields.",
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"fitScore\": 86,\n  \"captureSummary\": \"Strong alignment with high-school robotics workforce mission and $2.4M annual STEM giving.\",\n  \"eligibilityRisks\": [\n    \"Confirm CA county geographic restriction in Form 990-PF Part XIV\"\n  ],\n  \"loiSubject\": \"Letter of Inquiry: Technical Apprenticeship & Robotics Expansion\",\n  \"loiBody\": \"Dear Grants Committee,\\n\\nWe are writing to introduce our 501(c)(3) robotics apprenticeship program...\"\n}"
+      }
+    },
+    {
+      "id": "6e586cf6-c80a-572a-b0c8-3f06b9dd9bdf",
+      "name": "Merge AI Verdict & Fallback",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4660,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Blends ruleScore + AI score with graceful fallback if LLM failed.",
+      "parameters": {
+        "jsCode": "const cfg = $('Config').first().json;\nconst hotThreshold = Number(cfg.hotThreshold || 72);\nconst warmThreshold = Number(cfg.warmThreshold || 48);\nconst preItems = $('Rule-Based Funding Pre-Score').all();\nconst aiItems = $input.all();\n\nreturn preItems.map((pre, idx) => {\n  const base = pre.json;\n  const rawAi = aiItems[idx]?.json?.output || aiItems[idx]?.json || {};\n  const hasAi = typeof rawAi.fitScore === 'number' && !Number.isNaN(rawAi.fitScore);\n  const aiScore = hasAi ? Math.max(0, Math.min(100, Math.round(rawAi.fitScore))) : base.ruleScore;\n  const finalScore = Math.round(base.ruleScore * 0.4 + aiScore * 0.6);\n  const tier = finalScore >= hotThreshold ? 'hot' : (finalScore >= warmThreshold ? 'warm' : 'cold');\n  const subject = rawAi.loiSubject || `[Grant Capture Brief] ${base.funderName} \u2014 ${base.opportunityTitle}`;\n  const body = rawAi.loiBody || `Capture brief for ${base.funderName} (${base.fundingScale}).\\n\\nReference: ${base.referenceUrl}`;\n  return {\n    json: {\n      ...base,\n      aiScore,\n      finalScore,\n      tier,\n      aiSummary: rawAi.captureSummary || base.actorSummary || base.ruleReasons,\n      redFlags: Array.isArray(rawAi.eligibilityRisks) ? rawAi.eligibilityRisks.join('; ') : '',\n      draftRecipientEmail: String(cfg.captureLeadEmail || cfg.digestEmail || ''),\n      draftSubject: subject,\n      draftHtmlBody: String(body).replace(/\\n/g, '<br/>\\n'),\n      displayTitle: `${base.funderName} [${base.fundingChannel}]`,\n      displaySubtitle: `${base.fundingScale} \u2022 ${base.deadlineOrPeriod}`,\n      reviewStatus: tier === 'hot' ? 'Pending Capture Approval' : 'Auto-Triaged',\n      firstSeenAt: new Date().toISOString(),\n    },\n  };\n});"
+      }
+    },
+    {
+      "id": "d6b7f868-4de9-5fa0-bfe3-bcb8ac69f01a",
+      "name": "Upsert Records to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        4900,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Idempotent appendOrUpdate matched on opportunityKey (never duplicates).",
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config').first().json.googleSheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('Config').first().json.sheetTab }}"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "opportunityKey"
+          ],
+          "value": {
+            "opportunityKey": "={{ $json.opportunityKey }}",
+            "fundingChannel": "={{ $json.fundingChannel }}",
+            "tier": "={{ $json.tier }}",
+            "finalScore": "={{ $json.finalScore }}",
+            "funderName": "={{ $json.funderName }}",
+            "opportunityTitle": "={{ $json.opportunityTitle }}",
+            "fundingScale": "={{ $json.fundingScale }}",
+            "deadlineOrPeriod": "={{ $json.deadlineOrPeriod }}",
+            "aiSummary": "={{ $json.aiSummary }}",
+            "redFlags": "={{ $json.redFlags }}",
+            "referenceUrl": "={{ $json.referenceUrl }}",
+            "reviewStatus": "={{ $json.reviewStatus }}",
+            "firstSeenAt": "={{ $json.firstSeenAt }}"
+          },
+          "schema": [
+            {
+              "id": "opportunityKey",
+              "displayName": "opportunityKey",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "fundingChannel",
+              "displayName": "fundingChannel",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tier",
+              "displayName": "tier",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "finalScore",
+              "displayName": "finalScore",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "funderName",
+              "displayName": "funderName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "opportunityTitle",
+              "displayName": "opportunityTitle",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "fundingScale",
+              "displayName": "fundingScale",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "deadlineOrPeriod",
+              "displayName": "deadlineOrPeriod",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "aiSummary",
+              "displayName": "aiSummary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "redFlags",
+              "displayName": "redFlags",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "referenceUrl",
+              "displayName": "referenceUrl",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reviewStatus",
+              "displayName": "reviewStatus",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "firstSeenAt",
+              "displayName": "firstSeenAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL",
+          "name": "Google Sheets OAuth2"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 4000
+    },
+    {
+      "id": "cf9f08d9-af29-53c9-a70b-8eb0c2a475b1",
+      "name": "Route by Priority Tier",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        5140,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Hot -> Slack HITL + Gmail draft, Warm -> HTML digest, Cold -> Sheet only.",
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "Hot",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "version": 2,
+                  "leftValue": "",
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "8c007bb4-99d1-5ffc-8554-bb306d7aa0cc",
+                    "leftValue": "={{ $json.tier }}",
+                    "rightValue": "hot",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "Warm",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "version": 2,
+                  "leftValue": "",
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "8996807a-28aa-5ec3-ad90-da03ad2966d9",
+                    "leftValue": "={{ $json.tier }}",
+                    "rightValue": "warm",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "outputKey": "Cold",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "version": 2,
+                  "leftValue": "",
+                  "caseSensitive": true,
+                  "typeValidation": "strict"
+                },
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "id": "677a2018-f840-50ca-94dc-f6ee3902322e",
+                    "leftValue": "={{ $json.tier }}",
+                    "rightValue": "cold",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "d8d9db1e-51e4-51c0-9e93-9bbcaea629c2",
+      "name": "Build Slack Approval Card",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5400,
+        300
+      ],
+      "notesInFlow": true,
+      "notes": "Formats interactive Slack approval brief while preserving draft fields.",
+      "parameters": {
+        "jsCode": "const fullByKey = Object.fromEntries(\n  $('Merge AI Verdict & Fallback').all().map((i) => [String(i.json.opportunityKey || ''), i.json])\n);\nreturn $input.all().map((i) => ({ ...(fullByKey[String(i.json.opportunityKey || '')] || {}), ...i.json })).map((json) => ({\n  json: {\n    ...json,\n    slackMessage:\n      `*Hot Funding Match (${json.finalScore}/100) [${json.fundingChannel}]:* ${json.funderName}\\n` +\n      `\u2022 *Program:* ${json.opportunityTitle} | *Scale:* ${json.fundingScale} | *Timing:* ${json.deadlineOrPeriod}\\n` +\n      `\u2022 *Capture Verdict:* ${json.aiSummary}\\n` +\n      `\u2022 *Source:* ${json.referenceUrl}`,\n  },\n}));"
+      }
+    },
+    {
+      "id": "2098171c-e3d6-5f99-85d8-ea90e5d5c27d",
+      "name": "Slack: Review & Approve Hot Item",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        5640,
+        300
+      ],
+      "notesInFlow": true,
+      "notes": "Human-in-the-loop gate: waits up to 24h for Approve or Dismiss.",
+      "parameters": {
+        "select": "channel",
+        "operation": "sendAndWait",
+        "channelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config').first().json.slackChannelId }}"
+        },
+        "message": "={{ $json.slackMessage }}",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double",
+            "approveLabel": "Approve LOI Draft",
+            "disapproveLabel": "Dismiss"
+          }
+        },
+        "options": {
+          "limitWaitTime": {
+            "values": {
+              "limitType": "afterTimeInterval",
+              "resumeAmount": 24,
+              "resumeUnit": "hours"
+            }
+          }
+        }
+      },
+      "credentials": {
+        "slackApi": {
+          "id": "YOUR_SLACK_CREDENTIAL",
+          "name": "Slack Account"
+        }
+      },
+      "webhookId": "9a7c1b80-27ea-5455-86de-7048e1019d58"
+    },
+    {
+      "id": "483fd147-02be-55b3-b638-f343c2d4d486",
+      "name": "Record Human Review Decision",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5880,
+        300
+      ],
+      "notesInFlow": true,
+      "notes": "Restores lead/item context and stamps reviewStatus + timestamp.",
+      "parameters": {
+        "jsCode": "const cardItem = $('Build Slack Approval Card').item?.json || $('Build Slack Approval Card').first().json;\nconst approved = Boolean($json.data?.approved);\nreturn [{\n  json: {\n    ...cardItem,\n    approved,\n    reviewStatus: approved ? 'Approved - Draft Created' : 'Dismissed in Slack',\n    reviewedAt: new Date().toISOString(),\n  },\n}];"
+      }
+    },
+    {
+      "id": "b9851b36-43eb-5429-9724-e7c8c0e67427",
+      "name": "Save Review Decision to Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        6100,
+        300
+      ],
+      "notesInFlow": true,
+      "notes": "Writes Approved or Dismissed status back to the matching Sheet row.",
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config').first().json.googleSheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('Config').first().json.sheetTab }}"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "opportunityKey"
+          ],
+          "value": {
+            "opportunityKey": "={{ $json.opportunityKey }}",
+            "reviewStatus": "={{ $json.reviewStatus }}",
+            "reviewedAt": "={{ $json.reviewedAt }}"
+          },
+          "schema": [
+            {
+              "id": "opportunityKey",
+              "displayName": "opportunityKey",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reviewStatus",
+              "displayName": "reviewStatus",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reviewedAt",
+              "displayName": "reviewedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL",
+          "name": "Google Sheets OAuth2"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 4000
+    },
+    {
+      "id": "42bfc2ff-6cfe-5943-a671-1704df93f17f",
+      "name": "Approved for Gmail Draft?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        6320,
+        300
+      ],
+      "notesInFlow": true,
+      "notes": "Creates a Gmail draft only when approved and recipient email exists.",
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "leftValue": "",
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "b335201a-bd09-59f7-acfd-4b08216f5581",
+              "leftValue": "={{ $json.approved }}",
               "rightValue": true,
               "operator": {
                 "type": "boolean",
                 "operation": "true",
                 "singleValue": true
               }
+            },
+            {
+              "id": "a6c8e4f2-f566-5dde-9d69-1e1238784b5a",
+              "leftValue": "={{ $json.draftRecipientEmail }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
             }
-          ],
-          "combinator": "and"
+          ]
         },
         "options": {}
       }
     },
     {
-      "id": "22222222-2222-4222-8222-222222222218",
-      "name": "Post Grant Alert to Slack",
-      "type": "n8n-nodes-base.slack",
+      "id": "3ec1024e-6033-55ff-95c7-25b72a060506",
+      "name": "Gmail: Create LOI & Capture Brief Draft",
+      "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.2,
-      "position": [1940, 320],
+      "position": [
+        6560,
+        240
+      ],
+      "notesInFlow": true,
+      "notes": "Creates a ready-to-review HTML Gmail draft addressed via options.sendTo.",
+      "parameters": {
+        "resource": "draft",
+        "subject": "={{ $json.draftSubject }}",
+        "emailType": "html",
+        "message": "={{ $json.draftHtmlBody }}",
+        "options": {
+          "sendTo": "={{ $json.draftRecipientEmail }}"
+        }
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "YOUR_GMAIL_CREDENTIAL",
+          "name": "Gmail OAuth2"
+        }
+      },
+      "webhookId": "cad4ebe1-c8c5-591a-b925-86c118746644",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 4000
+    },
+    {
+      "id": "71669759-9658-5b00-afb0-12f7b7d28622",
+      "name": "Dismissed or No Recipient Email",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        6560,
+        420
+      ],
+      "notesInFlow": true,
+      "notes": "Ends branch cleanly when dismissed in Slack or email is missing.",
+      "parameters": {}
+    },
+    {
+      "id": "1ac48c09-9b2d-5768-8365-2f256b3c834f",
+      "name": "Build Warm HTML Digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5400,
+        960
+      ],
+      "notesInFlow": true,
+      "notes": "Bundles all Warm-tier rows into a single HTML summary table.",
+      "parameters": {
+        "jsCode": "const fullByKey = Object.fromEntries(\n  $('Merge AI Verdict & Fallback').all().map((i) => [String(i.json.opportunityKey || ''), i.json])\n);\nconst items = $input.all().map((i) => ({ ...(fullByKey[String(i.json.opportunityKey || '')] || {}), ...i.json }));\nconst rowsHtml = items.map((r) => (\n  `<tr><td style=\"padding:8px;border:1px solid #ddd;\"><b>${r.displayTitle || ''}</b><br/>` +\n  `<small>${r.displaySubtitle || ''}</small></td>` +\n  `<td style=\"padding:8px;border:1px solid #ddd;\">${r.finalScore ?? ''}</td>` +\n  `<td style=\"padding:8px;border:1px solid #ddd;\">${r.aiSummary || ''}</td></tr>`\n)).join('');\nreturn [{\n  json: {\n    subject: `[Grant Radar] Warm Federal & 990 Foundation Matches (${items.length} warm matches)`,\n    html: `<h2>Warm Pipeline Digest (${items.length})</h2>` +\n      `<table style=\"border-collapse:collapse;width:100%;font-family:sans-serif;\">` +\n      `<thead><tr><th>Record</th><th>Score</th><th>Summary</th></tr></thead>` +\n      `<tbody>${rowsHtml}</tbody></table>`,\n  },\n}];"
+      }
+    },
+    {
+      "id": "6ebefba3-a0e4-54a4-a77a-2ee89aa5dfd9",
+      "name": "Gmail: Send Warm Digest",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        5660,
+        960
+      ],
+      "notesInFlow": true,
+      "notes": "Sends consolidated Warm digest to digestEmail without Slack noise.",
+      "parameters": {
+        "sendTo": "={{ $('Config').first().json.digestEmail }}",
+        "subject": "={{ $json.subject }}",
+        "emailType": "html",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "YOUR_GMAIL_CREDENTIAL",
+          "name": "Gmail OAuth2"
+        }
+      },
+      "webhookId": "060ebae5-9535-5843-8fe9-4a7564a4d1aa",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 4000
+    },
+    {
+      "id": "bbd11ca7-e0e2-5d94-83c8-50c14075aae4",
+      "name": "Cold: Keep in Sheet Only",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        5400,
+        1140
+      ],
+      "notesInFlow": true,
+      "notes": "Cold records remain searchable in Google Sheets with zero alerts.",
+      "parameters": {}
+    },
+    {
+      "id": "94702fde-2ce1-562e-a7a4-c0a95e4443e5",
+      "name": "Read Sheet Rows for Weekly Report",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        740,
+        1080
+      ],
+      "notesInFlow": true,
+      "notes": "Reads cumulative pipeline rows every Friday for leadership reporting.",
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Config').first().json.googleSheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('Config').first().json.sheetTab }}"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL",
+          "name": "Google Sheets OAuth2"
+        }
+      },
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3
+    },
+    {
+      "id": "e9fb2b60-6a59-57a1-ac54-a92b840a7981",
+      "name": "Build Weekly Executive HTML Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1000,
+        1080
+      ],
+      "notesInFlow": true,
+      "notes": "Computes cumulative Hot/Warm/Cold conversion metrics.",
+      "parameters": {
+        "jsCode": "const rows = $input.all().map((r) => r.json).filter((r) => r.opportunityKey);\nconst hot = rows.filter((r) => r.tier === 'hot').length;\nconst warm = rows.filter((r) => r.tier === 'warm').length;\nconst cold = rows.filter((r) => r.tier === 'cold').length;\nconst approved = rows.filter((r) => String(r.reviewStatus || '').startsWith('Approved')).length;\nreturn [{\n  json: {\n    subject: `[Grant Radar] Weekly Non-Dilutive Funding Rollup \u2014 ${rows.length} tracked (${hot} hot, ${approved} approved)`,\n    html: `<h2>Weekly Executive Pipeline Summary</h2>` +\n      `<ul><li><b>Total Tracked Records:</b> ${rows.length}</li>` +\n      `<li><b>Hot Tier:</b> ${hot} (${approved} approved for Gmail drafts)</li>` +\n      `<li><b>Warm Tier:</b> ${warm}</li>` +\n      `<li><b>Cold Tier:</b> ${cold}</li></ul>`,\n  },\n}];"
+      }
+    },
+    {
+      "id": "c43a175a-50af-59d4-b5c3-5da95ff492e7",
+      "name": "Gmail: Send Weekly Pipeline Report",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1260,
+        1080
+      ],
+      "notesInFlow": true,
+      "notes": "Emails weekly pipeline health summary to digestEmail.",
+      "parameters": {
+        "sendTo": "={{ $('Config').first().json.digestEmail }}",
+        "subject": "={{ $json.subject }}",
+        "emailType": "html",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "YOUR_GMAIL_CREDENTIAL",
+          "name": "Gmail OAuth2"
+        }
+      },
+      "webhookId": "0c98f97b-7395-5e2b-a2df-6a28960f6a08",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 4000
+    },
+    {
+      "id": "577258ce-4c27-5dfc-a530-e6b97c87bbd4",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        40,
+        1520
+      ],
+      "notesInFlow": true,
+      "notes": "Catches failed runs when this workflow is set as its Error Workflow.",
+      "parameters": {}
+    },
+    {
+      "id": "406b94e5-306a-5594-ada3-ac23190d7015",
+      "name": "Format Error Diagnostic Alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        300,
+        1520
+      ],
+      "notesInFlow": true,
+      "notes": "Extracts failing node name, error message, and execution URL.",
+      "parameters": {
+        "jsCode": "const err = $json.execution?.error || {};\nconst wfName = $json.workflow?.name || 'Workflow';\nconst lastNode = $json.execution?.lastNodeExecuted || 'Unknown node';\nconst execUrl = $json.execution?.url || '';\nreturn [{\n  json: {\n    alertText: `*Workflow Incident [${wfName}]*\\n` +\n      `\u2022 *Failed Node:* ${lastNode}\\n` +\n      `\u2022 *Error:* ${err.message || 'Unhandled execution error'}\\n` +\n      `\u2022 *Execution:* ${execUrl || 'See n8n executions log'}`,\n  },\n}];"
+      }
+    },
+    {
+      "id": "96b76277-5db9-53f4-a914-a72ba6a217d7",
+      "name": "Slack: Ops Error Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        560,
+        1520
+      ],
+      "notesInFlow": true,
+      "notes": "Posts immediate operational incident alert to #ops-alerts.",
       "parameters": {
         "select": "channel",
         "channelId": {
           "__rl": true,
-          "value": "C0000000000",
-          "mode": "id"
+          "mode": "id",
+          "value": "C0000000000"
         },
-        "text": "={{ `*High-Priority Funding Match [${$json.funding_channel}]:* ${$json.funder_or_agency}\\n• *Scale:* ${$json.funding_metric} | *Date:* ${$json.deadline_or_period}\\n• *Fit:* ${$json.ai_fit_summary}\\n• *Link:* ${$json.url}` }}",
+        "text": "={{ $json.alertText }}",
         "otherOptions": {}
       },
       "credentials": {
@@ -287,82 +1746,474 @@
     }
   ],
   "connections": {
-    "Weekly Funding Radar Trigger": {
+    "Scheduled Discovery Trigger": {
       "main": [
         [
           {
-            "node": "Set Mission & Grant Filters",
+            "node": "Config",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Set Mission & Grant Filters": {
+    "Run Manually": {
       "main": [
         [
           {
-            "node": "Fetch Live US Federal Grants via Apify",
+            "node": "Config",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Fetch Live US Federal Grants via Apify": {
+    "Weekly Executive Report Trigger": {
       "main": [
         [
           {
-            "node": "Search IRS 990 Grantmaking Foundations via Apify",
+            "node": "Config",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Search IRS 990 Grantmaking Foundations via Apify": {
+    "Config": {
       "main": [
         [
           {
-            "node": "Unify Federal Notices & 990 Foundations",
+            "node": "Discovery Run or Weekly Report?",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Unify Federal Notices & 990 Foundations": {
+    "Discovery Run or Weekly Report?": {
       "main": [
         [
           {
-            "node": "Append All Funders to Google Sheets",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Append All Funders to Google Sheets": {
-      "main": [
-        [
-          {
-            "node": "High-Priority Funder or Active Deadline?",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "High-Priority Funder or Active Deadline?": {
-      "main": [
-        [
-          {
-            "node": "Post Grant Alert to Slack",
+            "node": "Read Existing Sheet Rows",
             "type": "main",
             "index": 0
           }
         ],
-        []
+        [
+          {
+            "node": "Read Sheet Rows for Weekly Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Existing Sheet Rows": {
+      "main": [
+        [
+          {
+            "node": "Start Federal Grants Run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Federal Grants Run": {
+      "main": [
+        [
+          {
+            "node": "Wait Before Polling Federal Grants",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait Before Polling Federal Grants": {
+      "main": [
+        [
+          {
+            "node": "Get Federal Grants Run Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Federal Grants Run Status": {
+      "main": [
+        [
+          {
+            "node": "Check Federal Grants Poll & Timeout",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Federal Grants Poll & Timeout": {
+      "main": [
+        [
+          {
+            "node": "Route Federal Grants Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Federal Grants Status": {
+      "main": [
+        [
+          {
+            "node": "Fetch Federal Grants Dataset",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stop: Federal Grants Failed",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait Before Polling Federal Grants",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Federal Grants Dataset": {
+      "main": [
+        [
+          {
+            "node": "Start IRS 990 Foundations Run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start IRS 990 Foundations Run": {
+      "main": [
+        [
+          {
+            "node": "Wait Before Polling IRS 990 Foundations",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait Before Polling IRS 990 Foundations": {
+      "main": [
+        [
+          {
+            "node": "Get IRS 990 Foundations Run Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get IRS 990 Foundations Run Status": {
+      "main": [
+        [
+          {
+            "node": "Check IRS 990 Foundations Poll & Timeout",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check IRS 990 Foundations Poll & Timeout": {
+      "main": [
+        [
+          {
+            "node": "Route IRS 990 Foundations Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route IRS 990 Foundations Status": {
+      "main": [
+        [
+          {
+            "node": "Fetch IRS 990 Foundations Dataset",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stop: IRS 990 Foundations Failed",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait Before Polling IRS 990 Foundations",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch IRS 990 Foundations Dataset": {
+      "main": [
+        [
+          {
+            "node": "Unify & Deduplicate Funders vs Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unify & Deduplicate Funders vs Sheet": {
+      "main": [
+        [
+          {
+            "node": "Any Unseen Records?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any Unseen Records?": {
+      "main": [
+        [
+          {
+            "node": "Rule-Based Funding Pre-Score",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Nothing New Today",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rule-Based Funding Pre-Score": {
+      "main": [
+        [
+          {
+            "node": "AI: Qualify & Draft Outreach",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI: Qualify & Draft Outreach",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Structured Verdict (JSON)": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI: Qualify & Draft Outreach",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI: Qualify & Draft Outreach": {
+      "main": [
+        [
+          {
+            "node": "Merge AI Verdict & Fallback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge AI Verdict & Fallback": {
+      "main": [
+        [
+          {
+            "node": "Upsert Records to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert Records to Google Sheets": {
+      "main": [
+        [
+          {
+            "node": "Route by Priority Tier",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Priority Tier": {
+      "main": [
+        [
+          {
+            "node": "Build Slack Approval Card",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Warm HTML Digest",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Cold: Keep in Sheet Only",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Slack Approval Card": {
+      "main": [
+        [
+          {
+            "node": "Slack: Review & Approve Hot Item",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack: Review & Approve Hot Item": {
+      "main": [
+        [
+          {
+            "node": "Record Human Review Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record Human Review Decision": {
+      "main": [
+        [
+          {
+            "node": "Save Review Decision to Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Review Decision to Sheets": {
+      "main": [
+        [
+          {
+            "node": "Approved for Gmail Draft?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved for Gmail Draft?": {
+      "main": [
+        [
+          {
+            "node": "Gmail: Create LOI & Capture Brief Draft",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Dismissed or No Recipient Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Warm HTML Digest": {
+      "main": [
+        [
+          {
+            "node": "Gmail: Send Warm Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Sheet Rows for Weekly Report": {
+      "main": [
+        [
+          {
+            "node": "Build Weekly Executive HTML Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Weekly Executive HTML Report": {
+      "main": [
+        [
+          {
+            "node": "Gmail: Send Weekly Pipeline Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Format Error Diagnostic Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Error Diagnostic Alert": {
+      "main": [
+        [
+          {
+            "node": "Slack: Ops Error Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     }
   },
