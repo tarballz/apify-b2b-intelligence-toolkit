@@ -90,9 +90,9 @@
         80
       ],
       "parameters": {
-        "width": 460,
+        "width": 660,
         "height": 190,
-        "content": "### 5. Google Sheets Upsert & Priority Tiering\nUpserts every funder on `opportunityKey` (`appendOrUpdate`) and routes `Hot`, `Warm`, and `Cold` matches.",
+        "content": "### 5. Google Sheets Upsert & Priority Tiering\nUpserts every funder on `opportunityKey`, commits seen keys to static memory, and routes `Hot`, `Warm`, and `Cold` matches.",
         "color": 5
       }
     },
@@ -102,13 +102,13 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        5400,
+        5600,
         80
       ],
       "parameters": {
-        "width": 1380,
+        "width": 1620,
         "height": 190,
-        "content": "### 6. Human-in-the-Loop Capture Approval -> Gmail LOI / Bid Draft\nSends Hot opportunities to Slack (`Approve LOI Draft` / `Dismiss`), records the decision in Sheets, and creates a Gmail draft.",
+        "content": "### 6. Human-in-the-Loop Capture Approval -> Gmail LOI / Bid Draft\nLoops Hot opportunities 1-by-1 through Slack (`Approve LOI Draft` / `Dismiss`), creates a Gmail draft, and records the decision in Sheets.",
         "color": 4
       }
     },
@@ -118,7 +118,7 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        5400,
+        5600,
         760
       ],
       "parameters": {
@@ -268,7 +268,7 @@
             {
               "id": "g-poll",
               "name": "maxPollAttempts",
-              "value": 24,
+              "value": 36,
               "type": "number"
             },
             {
@@ -442,9 +442,9 @@
         360
       ],
       "notesInFlow": true,
-      "notes": "Pause between status checks to avoid rate-limiting Apify.",
+      "notes": "Pause 10s between status checks (6-min total poll budget).",
       "parameters": {
-        "amount": 5,
+        "amount": 10,
         "unit": "seconds"
       },
       "webhookId": "cd6bfaa9-218a-551a-982f-4a5f6f4065a9"
@@ -684,9 +684,9 @@
         360
       ],
       "notesInFlow": true,
-      "notes": "Pause between status checks to avoid rate-limiting Apify.",
+      "notes": "Pause 10s between status checks (6-min total poll budget).",
       "parameters": {
-        "amount": 5,
+        "amount": 10,
         "unit": "seconds"
       },
       "webhookId": "4804019d-0856-59c6-8f68-7e27b8fa62b7"
@@ -885,7 +885,7 @@
       "notesInFlow": true,
       "notes": "Normalizes federal + IRS 990-PF records and drops keys already tracked.",
       "parameters": {
-        "jsCode": "const existingKeys = new Set(\n  $('Read Existing Sheet Rows').all()\n    .map((r) => String(r.json.opportunityKey || '').trim().toLowerCase())\n    .filter(Boolean)\n);\nconst staticData = $getWorkflowStaticData('global');\nconst memList = Array.isArray(staticData.seenGrantKeys) ? staticData.seenGrantKeys : [];\nconst memSet = new Set(memList);\nconst batchSeen = new Set();\nconst unified = [];\n\nfor (const item of $('Fetch Federal Grants Dataset').all()) {\n  const g = item.json || {};\n  const rawId = String(g.notice_id || g.title || '').trim();\n  if (!rawId) continue;\n  const key = `fed:${rawId.toLowerCase()}`;\n  if (existingKeys.has(key) || memSet.has(key) || batchSeen.has(key)) continue;\n  batchSeen.add(key);\n  unified.push({\n    opportunityKey: key,\n    fundingChannel: 'Federal Grant / Notice',\n    funderName: g.agency || 'US Federal Agency',\n    opportunityTitle: g.title || rawId,\n    fundingScale: g.estimated_funding_or_value || 'See solicitation',\n    numericScaleUsd: 250000,\n    deadlineOrPeriod: g.close_date || g.posted_date || 'Open',\n    hasActiveDeadline: Boolean(g.close_date),\n    actorSummary: g.plain_summary || '',\n    eligibilityNotes: Array.isArray(g.eligibility_requirements) ? g.eligibility_requirements.join('; ') : '',\n    referenceUrl: g.url || '',\n  });\n}\n\nfor (const item of $input.all()) {\n  const f = item.json || {};\n  const rawEin = String(f.ein || f.name || '').trim();\n  if (!rawEin) continue;\n  const key = `990:${rawEin.toLowerCase()}`;\n  if (existingKeys.has(key) || memSet.has(key) || batchSeen.has(key)) continue;\n  batchSeen.add(key);\n  const grantsPaid = Number(f.latest_grants_paid_usd || 0);\n  const assets = Number(f.asset_amount_usd || 0);\n  unified.push({\n    opportunityKey: key,\n    fundingChannel: 'Private Foundation (IRS 990-PF)',\n    funderName: `${f.name || rawEin} (${f.state || 'US'})`,\n    opportunityTitle: f.grantmaking_focus_summary || 'Philanthropic Grantmaker',\n    fundingScale: grantsPaid > 0 ? `$${grantsPaid.toLocaleString()} annual grants` : `$${assets.toLocaleString()} assets`,\n    numericScaleUsd: grantsPaid > 0 ? grantsPaid : assets * 0.05,\n    deadlineOrPeriod: String(f.latest_tax_period || 'Rolling LOI'),\n    hasActiveDeadline: grantsPaid >= 500000,\n    actorSummary: f.mission_alignment_summary || f.grantmaking_focus_summary || '',\n    eligibilityNotes: f.recommended_outreach_angle || '',\n    referenceUrl: f.latest_990_pdf_url || f.propublica_profile_url || '',\n  });\n}\n\nif (unified.length === 0) {\n  return [{ json: { _empty: true } }];\n}\nstaticData.seenGrantKeys = [...new Set([...memList, ...unified.map((u) => u.opportunityKey)])].slice(-5000);\nreturn unified.map((u) => ({ json: { ...u, _empty: false } }));"
+        "jsCode": "const existingKeys = new Set(\n  $('Read Existing Sheet Rows').all()\n    .map((r) => String(r.json.opportunityKey || '').trim().toLowerCase())\n    .filter(Boolean)\n);\nconst staticData = $getWorkflowStaticData('global');\nconst memList = Array.isArray(staticData.seenGrantKeys) ? staticData.seenGrantKeys : [];\nconst memSet = new Set(memList);\nconst batchSeen = new Set();\nconst unified = [];\n\nfor (const item of $('Fetch Federal Grants Dataset').all()) {\n  const g = item.json || {};\n  const rawId = String(g.notice_id || g.title || '').trim();\n  if (!rawId) continue;\n  const key = `fed:${rawId.toLowerCase()}`;\n  if (existingKeys.has(key) || memSet.has(key) || batchSeen.has(key)) continue;\n  batchSeen.add(key);\n  unified.push({\n    opportunityKey: key,\n    fundingChannel: 'Federal Grant / Notice',\n    funderName: g.agency || 'US Federal Agency',\n    opportunityTitle: g.title || rawId,\n    fundingScale: g.estimated_funding_or_value || 'See solicitation',\n    numericScaleUsd: 250000,\n    deadlineOrPeriod: g.close_date || g.posted_date || 'Open',\n    hasActiveDeadline: Boolean(g.close_date),\n    actorSummary: g.plain_summary || '',\n    eligibilityNotes: Array.isArray(g.eligibility_requirements) ? g.eligibility_requirements.join('; ') : '',\n    referenceUrl: g.url || '',\n  });\n}\n\nfor (const item of $input.all()) {\n  const f = item.json || {};\n  const rawEin = String(f.ein || f.name || '').trim();\n  if (!rawEin) continue;\n  const key = `990:${rawEin.toLowerCase()}`;\n  if (existingKeys.has(key) || memSet.has(key) || batchSeen.has(key)) continue;\n  batchSeen.add(key);\n  const grantsPaid = Number(f.latest_grants_paid_usd || 0);\n  const assets = Number(f.asset_amount_usd || 0);\n  unified.push({\n    opportunityKey: key,\n    fundingChannel: 'Private Foundation (IRS 990-PF)',\n    funderName: `${f.name || rawEin} (${f.state || 'US'})`,\n    opportunityTitle: f.grantmaking_focus_summary || 'Philanthropic Grantmaker',\n    fundingScale: grantsPaid > 0 ? `$${grantsPaid.toLocaleString()} annual grants` : `$${assets.toLocaleString()} assets`,\n    numericScaleUsd: grantsPaid > 0 ? grantsPaid : assets * 0.05,\n    deadlineOrPeriod: String(f.latest_tax_period || 'Rolling LOI'),\n    hasActiveDeadline: grantsPaid >= 500000,\n    actorSummary: f.mission_alignment_summary || f.grantmaking_focus_summary || '',\n    eligibilityNotes: f.recommended_outreach_angle || '',\n    referenceUrl: f.latest_990_pdf_url || f.propublica_profile_url || '',\n  });\n}\n\nif (unified.length === 0) {\n  return [{ json: { _empty: true } }];\n}\nreturn unified.map((u) => ({ json: { ...u, _empty: false } }));"
       }
     },
     {
@@ -1040,7 +1040,7 @@
       "notesInFlow": true,
       "notes": "Blends ruleScore + AI score with graceful fallback if LLM failed.",
       "parameters": {
-        "jsCode": "const cfg = $('Config').first().json;\nconst hotThreshold = Number(cfg.hotThreshold || 72);\nconst warmThreshold = Number(cfg.warmThreshold || 48);\nconst preItems = $('Rule-Based Funding Pre-Score').all();\nconst aiItems = $input.all();\n\nreturn preItems.map((pre, idx) => {\n  const base = pre.json;\n  const rawAi = aiItems[idx]?.json?.output || aiItems[idx]?.json || {};\n  const hasAi = typeof rawAi.fitScore === 'number' && !Number.isNaN(rawAi.fitScore);\n  const aiScore = hasAi ? Math.max(0, Math.min(100, Math.round(rawAi.fitScore))) : base.ruleScore;\n  const finalScore = Math.round(base.ruleScore * 0.4 + aiScore * 0.6);\n  const tier = finalScore >= hotThreshold ? 'hot' : (finalScore >= warmThreshold ? 'warm' : 'cold');\n  const subject = rawAi.loiSubject || `[Grant Capture Brief] ${base.funderName} \u2014 ${base.opportunityTitle}`;\n  const body = rawAi.loiBody || `Capture brief for ${base.funderName} (${base.fundingScale}).\\n\\nReference: ${base.referenceUrl}`;\n  return {\n    json: {\n      ...base,\n      aiScore,\n      finalScore,\n      tier,\n      aiSummary: rawAi.captureSummary || base.actorSummary || base.ruleReasons,\n      redFlags: Array.isArray(rawAi.eligibilityRisks) ? rawAi.eligibilityRisks.join('; ') : '',\n      draftRecipientEmail: String(cfg.captureLeadEmail || cfg.digestEmail || ''),\n      draftSubject: subject,\n      draftHtmlBody: String(body).replace(/\\n/g, '<br/>\\n'),\n      displayTitle: `${base.funderName} [${base.fundingChannel}]`,\n      displaySubtitle: `${base.fundingScale} \u2022 ${base.deadlineOrPeriod}`,\n      reviewStatus: tier === 'hot' ? 'Pending Capture Approval' : 'Auto-Triaged',\n      firstSeenAt: new Date().toISOString(),\n    },\n  };\n});"
+        "jsCode": "const escapeHtml = (s) => String(s ?? '')\n  .replace(/&/g, '&amp;')\n  .replace(/</g, '&lt;')\n  .replace(/>/g, '&gt;')\n  .replace(/\"/g, '&quot;');\nconst cfg = $('Config').first().json;\nconst hotThreshold = Number(cfg.hotThreshold || 72);\nconst warmThreshold = Number(cfg.warmThreshold || 48);\nconst preItems = $('Rule-Based Funding Pre-Score').all();\nconst aiByIndex = new Map();\n$input.all().forEach((item, i) => {\n  const p = item.pairedItem;\n  const origIdx = typeof p === 'number' ? p : (typeof p?.item === 'number' ? p.item : i);\n  if (!item.json?.error && !aiByIndex.has(origIdx)) {\n    aiByIndex.set(origIdx, item.json?.output || item.json || {});\n  }\n});\n\nreturn preItems.map((pre, idx) => {\n  const base = pre.json;\n  const rawAi = aiByIndex.get(idx) || {};\n  const hasAi = typeof rawAi.fitScore === 'number' && !Number.isNaN(rawAi.fitScore);\n  const aiStatus = hasAi ? 'AI Qualified' : 'Rule Fallback (LLM Unavailable)';\n  const aiScore = hasAi ? Math.max(0, Math.min(100, Math.round(rawAi.fitScore))) : base.ruleScore;\n  const finalScore = Math.round(base.ruleScore * 0.4 + aiScore * 0.6);\n  const tier = finalScore >= hotThreshold ? 'hot' : (finalScore >= warmThreshold ? 'warm' : 'cold');\n  const subject = rawAi.loiSubject || `[Grant Capture Brief] ${base.funderName} \u2014 ${base.opportunityTitle}`;\n  const body = rawAi.loiBody || `Capture brief for ${base.funderName} (${base.fundingScale}).\\n\\nReference: ${base.referenceUrl}`;\n  return {\n    json: {\n      ...base,\n      aiScore,\n      aiStatus,\n      finalScore,\n      tier,\n      aiSummary: rawAi.captureSummary || base.actorSummary || base.ruleReasons,\n      redFlags: Array.isArray(rawAi.eligibilityRisks) ? rawAi.eligibilityRisks.join('; ') : '',\n      draftRecipientEmail: String(cfg.captureLeadEmail || cfg.digestEmail || ''),\n      draftSubject: subject,\n      draftHtmlBody: escapeHtml(body).replace(/\\n/g, '<br/>\\n'),\n      displayTitle: `${base.funderName} [${base.fundingChannel}]`,\n      displaySubtitle: `${base.fundingScale} \u2022 ${base.deadlineOrPeriod}`,\n      reviewStatus: tier === 'hot' ? 'Pending Capture Approval' : 'Auto-Triaged',\n      reviewedAt: '',\n      firstSeenAt: new Date().toISOString(),\n    },\n  };\n});"
       }
     },
     {
@@ -1076,6 +1076,7 @@
             "fundingChannel": "={{ $json.fundingChannel }}",
             "tier": "={{ $json.tier }}",
             "finalScore": "={{ $json.finalScore }}",
+            "aiStatus": "={{ $json.aiStatus }}",
             "funderName": "={{ $json.funderName }}",
             "opportunityTitle": "={{ $json.opportunityTitle }}",
             "fundingScale": "={{ $json.fundingScale }}",
@@ -1084,6 +1085,7 @@
             "redFlags": "={{ $json.redFlags }}",
             "referenceUrl": "={{ $json.referenceUrl }}",
             "reviewStatus": "={{ $json.reviewStatus }}",
+            "reviewedAt": "={{ $json.reviewedAt }}",
             "firstSeenAt": "={{ $json.firstSeenAt }}"
           },
           "schema": [
@@ -1117,6 +1119,15 @@
             {
               "id": "finalScore",
               "displayName": "finalScore",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "aiStatus",
+              "displayName": "aiStatus",
               "required": false,
               "defaultMatch": false,
               "display": true,
@@ -1196,6 +1207,15 @@
               "canBeUsedToMatch": true
             },
             {
+              "id": "reviewedAt",
+              "displayName": "reviewedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
               "id": "firstSeenAt",
               "displayName": "firstSeenAt",
               "required": false,
@@ -1219,12 +1239,27 @@
       "waitBetweenTries": 4000
     },
     {
+      "id": "b776d8f0-bde7-5373-a54e-08dbd9214667",
+      "name": "Commit Seen Keys to Static Memory",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5120,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Records seen keys in static memory only after Sheets upsert succeeds.",
+      "parameters": {
+        "jsCode": "const staticData = $getWorkflowStaticData('global');\nconst existing = Array.isArray(staticData.seenGrantKeys) ? staticData.seenGrantKeys : [];\nconst added = $input.all()\n  .map((i) => String(i.json.opportunityKey || '').trim())\n  .filter(Boolean);\nstaticData.seenGrantKeys = [...new Set([...existing, ...added])].slice(-5000);\nreturn $input.all();"
+      }
+    },
+    {
       "id": "cf9f08d9-af29-53c9-a70b-8eb0c2a475b1",
       "name": "Route by Priority Tier",
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3.2,
       "position": [
-        5140,
+        5340,
         360
       ],
       "notesInFlow": true,
@@ -1315,14 +1350,43 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        5400,
-        300
+        5620,
+        340
       ],
       "notesInFlow": true,
-      "notes": "Formats interactive Slack approval brief while preserving draft fields.",
+      "notes": "Rehydrates full draft fields and formats interactive Slack approval cards.",
       "parameters": {
-        "jsCode": "const fullByKey = Object.fromEntries(\n  $('Merge AI Verdict & Fallback').all().map((i) => [String(i.json.opportunityKey || ''), i.json])\n);\nreturn $input.all().map((i) => ({ ...(fullByKey[String(i.json.opportunityKey || '')] || {}), ...i.json })).map((json) => ({\n  json: {\n    ...json,\n    slackMessage:\n      `*Hot Funding Match (${json.finalScore}/100) [${json.fundingChannel}]:* ${json.funderName}\\n` +\n      `\u2022 *Program:* ${json.opportunityTitle} | *Scale:* ${json.fundingScale} | *Timing:* ${json.deadlineOrPeriod}\\n` +\n      `\u2022 *Capture Verdict:* ${json.aiSummary}\\n` +\n      `\u2022 *Source:* ${json.referenceUrl}`,\n  },\n}));"
+        "jsCode": "const fullByKey = Object.fromEntries(\n  $('Merge AI Verdict & Fallback').all().map((i) => [String(i.json.opportunityKey || ''), i.json])\n);\nreturn $input.all().map((i) => ({ ...(fullByKey[String(i.json.opportunityKey || '')] || {}), ...i.json })).map((json) => ({\n  json: {\n    ...json,\n    slackMessage:\n      `*Hot Funding Match (${json.finalScore}/100) [${json.fundingChannel} \u2022 ${json.aiStatus}]:* ${json.funderName}\\n` +\n      `\u2022 *Program:* ${json.opportunityTitle} | *Scale:* ${json.fundingScale} | *Timing:* ${json.deadlineOrPeriod}\\n` +\n      `\u2022 *Capture Verdict:* ${json.aiSummary}\\n` +\n      `\u2022 *Source:* ${json.referenceUrl}`,\n  },\n}));"
       }
+    },
+    {
+      "id": "30fa7c40-9600-5381-a852-cf6614a1a6ea",
+      "name": "Loop Over Hot Items",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        5840,
+        340
+      ],
+      "notesInFlow": true,
+      "notes": "Iterates 1 Hot record at a time so Slack sendAndWait handles every match.",
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      }
+    },
+    {
+      "id": "18b3a108-340b-58cd-bd59-514bb12b1a31",
+      "name": "Hot Approvals Complete",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        6080,
+        520
+      ],
+      "notesInFlow": true,
+      "notes": "Clean exit once every Hot item has been reviewed in Slack.",
+      "parameters": {}
     },
     {
       "id": "2098171c-e3d6-5f99-85d8-ea90e5d5c27d",
@@ -1330,8 +1394,8 @@
       "type": "n8n-nodes-base.slack",
       "typeVersion": 2.3,
       "position": [
-        5640,
-        300
+        6080,
+        320
       ],
       "notesInFlow": true,
       "notes": "Human-in-the-loop gate: waits up to 24h for Approve or Dismiss.",
@@ -1375,14 +1439,81 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        5880,
+        6320,
+        320
+      ],
+      "notesInFlow": true,
+      "notes": "Distinguishes Approved, Approved without email, Dismissed, and 24h Timeout.",
+      "parameters": {
+        "jsCode": "const currentItem = $('Loop Over Hot Items').first().json;\nconst rawApproved = $json.data?.approved;\nconst hasEmail = Boolean(String(currentItem.draftRecipientEmail || '').trim());\nlet canCreateDraft = false;\nlet reviewStatus = 'Approval Timed Out (24h)';\nif (rawApproved === true && hasEmail) {\n  canCreateDraft = true;\n  reviewStatus = 'Approved - Draft Created';\n} else if (rawApproved === true) {\n  reviewStatus = 'Approved - No Recipient Email';\n} else if (rawApproved === false) {\n  reviewStatus = 'Dismissed in Slack';\n}\nreturn [{\n  json: {\n    ...currentItem,\n    approved: rawApproved === true,\n    canCreateDraft,\n    reviewStatus,\n    reviewedAt: new Date().toISOString(),\n  },\n}];"
+      }
+    },
+    {
+      "id": "42bfc2ff-6cfe-5943-a671-1704df93f17f",
+      "name": "Approved for Gmail Draft?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        6560,
+        320
+      ],
+      "notesInFlow": true,
+      "notes": "Creates a Gmail draft only when approved in Slack and recipient email exists.",
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "leftValue": "",
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "b335201a-bd09-59f7-acfd-4b08216f5581",
+              "leftValue": "={{ $json.canCreateDraft }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "3ec1024e-6033-55ff-95c7-25b72a060506",
+      "name": "Gmail: Create LOI & Capture Brief Draft",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        6800,
         300
       ],
       "notesInFlow": true,
-      "notes": "Restores lead/item context and stamps reviewStatus + timestamp.",
+      "notes": "Creates a ready-to-review HTML Gmail draft addressed via options.sendTo.",
       "parameters": {
-        "jsCode": "const cardItem = $('Build Slack Approval Card').item?.json || $('Build Slack Approval Card').first().json;\nconst approved = Boolean($json.data?.approved);\nreturn [{\n  json: {\n    ...cardItem,\n    approved,\n    reviewStatus: approved ? 'Approved - Draft Created' : 'Dismissed in Slack',\n    reviewedAt: new Date().toISOString(),\n  },\n}];"
-      }
+        "resource": "draft",
+        "subject": "={{ $json.draftSubject }}",
+        "emailType": "html",
+        "message": "={{ $json.draftHtmlBody }}",
+        "options": {
+          "sendTo": "={{ $json.draftRecipientEmail }}"
+        }
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "YOUR_GMAIL_CREDENTIAL",
+          "name": "Gmail OAuth2"
+        }
+      },
+      "webhookId": "cad4ebe1-c8c5-591a-b925-86c118746644",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 4000
     },
     {
       "id": "b9851b36-43eb-5429-9724-e7c8c0e67427",
@@ -1390,11 +1521,11 @@
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
       "position": [
-        6100,
-        300
+        7040,
+        380
       ],
       "notesInFlow": true,
-      "notes": "Writes Approved or Dismissed status back to the matching Sheet row.",
+      "notes": "Writes final reviewStatus + timestamp to Sheets, then advances Hot loop.",
       "parameters": {
         "operation": "appendOrUpdate",
         "documentId": {
@@ -1413,9 +1544,9 @@
             "opportunityKey"
           ],
           "value": {
-            "opportunityKey": "={{ $json.opportunityKey }}",
-            "reviewStatus": "={{ $json.reviewStatus }}",
-            "reviewedAt": "={{ $json.reviewedAt }}"
+            "opportunityKey": "={{ $('Record Human Review Decision').first().json.opportunityKey }}",
+            "reviewStatus": "={{ $('Record Human Review Decision').first().json.reviewStatus }}",
+            "reviewedAt": "={{ $('Record Human Review Decision').first().json.reviewedAt }}"
           },
           "schema": [
             {
@@ -1460,107 +1591,18 @@
       "waitBetweenTries": 4000
     },
     {
-      "id": "42bfc2ff-6cfe-5943-a671-1704df93f17f",
-      "name": "Approved for Gmail Draft?",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.2,
-      "position": [
-        6320,
-        300
-      ],
-      "notesInFlow": true,
-      "notes": "Creates a Gmail draft only when approved and recipient email exists.",
-      "parameters": {
-        "conditions": {
-          "options": {
-            "version": 2,
-            "leftValue": "",
-            "caseSensitive": true,
-            "typeValidation": "strict"
-          },
-          "combinator": "and",
-          "conditions": [
-            {
-              "id": "b335201a-bd09-59f7-acfd-4b08216f5581",
-              "leftValue": "={{ $json.approved }}",
-              "rightValue": true,
-              "operator": {
-                "type": "boolean",
-                "operation": "true",
-                "singleValue": true
-              }
-            },
-            {
-              "id": "a6c8e4f2-f566-5dde-9d69-1e1238784b5a",
-              "leftValue": "={{ $json.draftRecipientEmail }}",
-              "rightValue": "",
-              "operator": {
-                "type": "string",
-                "operation": "notEmpty"
-              }
-            }
-          ]
-        },
-        "options": {}
-      }
-    },
-    {
-      "id": "3ec1024e-6033-55ff-95c7-25b72a060506",
-      "name": "Gmail: Create LOI & Capture Brief Draft",
-      "type": "n8n-nodes-base.gmail",
-      "typeVersion": 2.2,
-      "position": [
-        6560,
-        240
-      ],
-      "notesInFlow": true,
-      "notes": "Creates a ready-to-review HTML Gmail draft addressed via options.sendTo.",
-      "parameters": {
-        "resource": "draft",
-        "subject": "={{ $json.draftSubject }}",
-        "emailType": "html",
-        "message": "={{ $json.draftHtmlBody }}",
-        "options": {
-          "sendTo": "={{ $json.draftRecipientEmail }}"
-        }
-      },
-      "credentials": {
-        "gmailOAuth2": {
-          "id": "YOUR_GMAIL_CREDENTIAL",
-          "name": "Gmail OAuth2"
-        }
-      },
-      "webhookId": "cad4ebe1-c8c5-591a-b925-86c118746644",
-      "retryOnFail": true,
-      "maxTries": 3,
-      "waitBetweenTries": 4000
-    },
-    {
-      "id": "71669759-9658-5b00-afb0-12f7b7d28622",
-      "name": "Dismissed or No Recipient Email",
-      "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1,
-      "position": [
-        6560,
-        420
-      ],
-      "notesInFlow": true,
-      "notes": "Ends branch cleanly when dismissed in Slack or email is missing.",
-      "parameters": {}
-    },
-    {
       "id": "1ac48c09-9b2d-5768-8365-2f256b3c834f",
       "name": "Build Warm HTML Digest",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        5400,
+        5620,
         960
       ],
       "notesInFlow": true,
-      "notes": "Bundles all Warm-tier rows into a single HTML summary table.",
+      "notes": "Bundles all Warm-tier rows into a single HTML-escaped summary table.",
       "parameters": {
-        "jsCode": "const fullByKey = Object.fromEntries(\n  $('Merge AI Verdict & Fallback').all().map((i) => [String(i.json.opportunityKey || ''), i.json])\n);\nconst items = $input.all().map((i) => ({ ...(fullByKey[String(i.json.opportunityKey || '')] || {}), ...i.json }));\nconst rowsHtml = items.map((r) => (\n  `<tr><td style=\"padding:8px;border:1px solid #ddd;\"><b>${r.displayTitle || ''}</b><br/>` +\n  `<small>${r.displaySubtitle || ''}</small></td>` +\n  `<td style=\"padding:8px;border:1px solid #ddd;\">${r.finalScore ?? ''}</td>` +\n  `<td style=\"padding:8px;border:1px solid #ddd;\">${r.aiSummary || ''}</td></tr>`\n)).join('');\nreturn [{\n  json: {\n    subject: `[Grant Radar] Warm Federal & 990 Foundation Matches (${items.length} warm matches)`,\n    html: `<h2>Warm Pipeline Digest (${items.length})</h2>` +\n      `<table style=\"border-collapse:collapse;width:100%;font-family:sans-serif;\">` +\n      `<thead><tr><th>Record</th><th>Score</th><th>Summary</th></tr></thead>` +\n      `<tbody>${rowsHtml}</tbody></table>`,\n  },\n}];"
+        "jsCode": "const escapeHtml = (s) => String(s ?? '')\n  .replace(/&/g, '&amp;')\n  .replace(/</g, '&lt;')\n  .replace(/>/g, '&gt;')\n  .replace(/\"/g, '&quot;');\nconst fullByKey = Object.fromEntries(\n  $('Merge AI Verdict & Fallback').all().map((i) => [String(i.json.opportunityKey || ''), i.json])\n);\nconst items = $input.all().map((i) => ({ ...(fullByKey[String(i.json.opportunityKey || '')] || {}), ...i.json }));\nconst rowsHtml = items.map((r) => (\n  `<tr><td style=\"padding:8px;border:1px solid #ddd;\"><b>${escapeHtml(r.displayTitle)}</b><br/>` +\n  `<small>${escapeHtml(r.displaySubtitle)}</small></td>` +\n  `<td style=\"padding:8px;border:1px solid #ddd;\">${escapeHtml(r.finalScore)}</td>` +\n  `<td style=\"padding:8px;border:1px solid #ddd;\">${escapeHtml(r.aiSummary)}</td></tr>`\n)).join('');\nreturn [{\n  json: {\n    subject: `[Grant Radar] Warm Federal & 990 Foundation Matches (${items.length} warm matches)`,\n    html: `<h2>Warm Pipeline Digest (${items.length})</h2>` +\n      `<table style=\"border-collapse:collapse;width:100%;font-family:sans-serif;\">` +\n      `<thead><tr><th>Record</th><th>Score</th><th>Summary</th></tr></thead>` +\n      `<tbody>${rowsHtml}</tbody></table>`,\n  },\n}];"
       }
     },
     {
@@ -1569,7 +1611,7 @@
       "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.2,
       "position": [
-        5660,
+        5880,
         960
       ],
       "notesInFlow": true,
@@ -1600,7 +1642,7 @@
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
       "position": [
-        5400,
+        5620,
         1140
       ],
       "notesInFlow": true,
@@ -2067,6 +2109,17 @@
       "main": [
         [
           {
+            "node": "Commit Seen Keys to Static Memory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Commit Seen Keys to Static Memory": {
+      "main": [
+        [
+          {
             "node": "Route by Priority Tier",
             "type": "main",
             "index": 0
@@ -2103,6 +2156,24 @@
       "main": [
         [
           {
+            "node": "Loop Over Hot Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Hot Items": {
+      "main": [
+        [
+          {
+            "node": "Hot Approvals Complete",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
             "node": "Slack: Review & Approve Hot Item",
             "type": "main",
             "index": 0
@@ -2125,17 +2196,6 @@
       "main": [
         [
           {
-            "node": "Save Review Decision to Sheets",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Save Review Decision to Sheets": {
-      "main": [
-        [
-          {
             "node": "Approved for Gmail Draft?",
             "type": "main",
             "index": 0
@@ -2154,7 +2214,29 @@
         ],
         [
           {
-            "node": "Dismissed or No Recipient Email",
+            "node": "Save Review Decision to Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail: Create LOI & Capture Brief Draft": {
+      "main": [
+        [
+          {
+            "node": "Save Review Decision to Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Review Decision to Sheets": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Hot Items",
             "type": "main",
             "index": 0
           }

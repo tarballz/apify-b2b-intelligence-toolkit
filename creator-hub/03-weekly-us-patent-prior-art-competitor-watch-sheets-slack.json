@@ -86,13 +86,13 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        3560,
+        3540,
         80
       ],
       "parameters": {
-        "width": 460,
+        "width": 660,
         "height": 190,
-        "content": "### 5. Watchlog Upsert & Risk Tiering\nUpserts on `publicationNumber` (`appendOrUpdate`) and splits `Hot`, `Warm`, and `Cold` overlap tiers.",
+        "content": "### 5. Watchlog Upsert & Risk Tiering\nUpserts on `publicationNumber`, commits seen patents to static memory, and splits `Hot`, `Warm`, and `Cold` overlap tiers.",
         "color": 5
       }
     },
@@ -102,13 +102,13 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        4060,
+        4240,
         80
       ],
       "parameters": {
-        "width": 1380,
+        "width": 1620,
         "height": 190,
-        "content": "### 6. Human-in-the-Loop R&D Review -> Patent Counsel Gmail Draft\nPauses Hot prior-art hits in Slack (`Create Counsel Memo` / `Dismiss`), updates Sheets, and drafts a counsel memo in Gmail.",
+        "content": "### 6. Human-in-the-Loop R&D Review -> Patent Counsel Gmail Draft\nLoops Hot prior-art hits 1-by-1 through Slack (`Create Counsel Memo` / `Dismiss`), drafts a counsel memo in Gmail, and updates Sheets.",
         "color": 4
       }
     },
@@ -118,7 +118,7 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        4060,
+        4240,
         760
       ],
       "parameters": {
@@ -274,7 +274,7 @@
             {
               "id": "p-poll",
               "name": "maxPollAttempts",
-              "value": 24,
+              "value": 36,
               "type": "number"
             },
             {
@@ -448,9 +448,9 @@
         360
       ],
       "notesInFlow": true,
-      "notes": "Pause between status checks to avoid rate-limiting Apify.",
+      "notes": "Pause 10s between status checks (6-min total poll budget).",
       "parameters": {
-        "amount": 5,
+        "amount": 10,
         "unit": "seconds"
       },
       "webhookId": "4063ec3a-d4b8-5407-abba-58d43ccc89ee"
@@ -649,7 +649,7 @@
       "notesInFlow": true,
       "notes": "Filters out USPTO publication numbers already stored in Sheets or memory.",
       "parameters": {
-        "jsCode": "const existingPubs = new Set(\n  $('Read Existing Sheet Rows').all()\n    .map((r) => String(r.json.publicationNumber || '').trim().toUpperCase())\n    .filter(Boolean)\n);\nconst staticData = $getWorkflowStaticData('global');\nconst memList = Array.isArray(staticData.seenPatents) ? staticData.seenPatents : [];\nconst memSet = new Set(memList);\nconst batchSeen = new Set();\nconst fresh = [];\n\nfor (const item of $input.all()) {\n  const p = item.json || {};\n  const pub = String(p.publication_number || '').trim().toUpperCase();\n  if (!pub || existingPubs.has(pub) || memSet.has(pub) || batchSeen.has(pub)) continue;\n  batchSeen.add(pub);\n  fresh.push({\n    publicationNumber: pub,\n    title: p.title || '',\n    assignees: Array.isArray(p.assignees) ? p.assignees.join(', ') : '',\n    inventors: Array.isArray(p.inventors) ? p.inventors.slice(0, 4).join(', ') : '',\n    cpcCodes: Array.isArray(p.cpc_codes) ? p.cpc_codes.slice(0, 6).join(', ') : '',\n    filingDate: String(p.filing_date || ''),\n    citedByCount: Number(p.cited_by_count || 0),\n    plainSummary: p.plain_technical_summary || '',\n    coreNoveltyClaim: p.core_novelty_claim || '',\n    actorOverlapNotes: p.prior_art_overlap_summary || '',\n    googlePatentsUrl: p.url || '',\n  });\n}\n\nif (fresh.length === 0) {\n  return [{ json: { _empty: true } }];\n}\nstaticData.seenPatents = [...new Set([...memList, ...fresh.map((f) => f.publicationNumber)])].slice(-5000);\nreturn fresh.map((f) => ({ json: { ...f, _empty: false } }));"
+        "jsCode": "const existingPubs = new Set(\n  $('Read Existing Sheet Rows').all()\n    .map((r) => String(r.json.publicationNumber || '').trim().toUpperCase())\n    .filter(Boolean)\n);\nconst staticData = $getWorkflowStaticData('global');\nconst memList = Array.isArray(staticData.seenPatents) ? staticData.seenPatents : [];\nconst memSet = new Set(memList);\nconst batchSeen = new Set();\nconst fresh = [];\n\nfor (const item of $input.all()) {\n  const p = item.json || {};\n  const pub = String(p.publication_number || '').trim().toUpperCase();\n  if (!pub || existingPubs.has(pub) || memSet.has(pub) || batchSeen.has(pub)) continue;\n  batchSeen.add(pub);\n  fresh.push({\n    publicationNumber: pub,\n    title: p.title || '',\n    assignees: Array.isArray(p.assignees) ? p.assignees.join(', ') : '',\n    inventors: Array.isArray(p.inventors) ? p.inventors.slice(0, 4).join(', ') : '',\n    cpcCodes: Array.isArray(p.cpc_codes) ? p.cpc_codes.slice(0, 6).join(', ') : '',\n    filingDate: String(p.filing_date || ''),\n    citedByCount: Number(p.cited_by_count || 0),\n    plainSummary: p.plain_technical_summary || '',\n    coreNoveltyClaim: p.core_novelty_claim || '',\n    actorOverlapNotes: p.prior_art_overlap_summary || '',\n    googlePatentsUrl: p.url || '',\n  });\n}\n\nif (fresh.length === 0) {\n  return [{ json: { _empty: true } }];\n}\nreturn fresh.map((f) => ({ json: { ...f, _empty: false } }));"
       }
     },
     {
@@ -804,7 +804,7 @@
       "notesInFlow": true,
       "notes": "Blends ruleScore + AI score with graceful fallback if LLM failed.",
       "parameters": {
-        "jsCode": "const cfg = $('Config').first().json;\nconst hotThreshold = Number(cfg.hotThreshold || 72);\nconst warmThreshold = Number(cfg.warmThreshold || 48);\nconst preItems = $('Rule-Based Citation & CPC Pre-Score').all();\nconst aiItems = $input.all();\n\nreturn preItems.map((pre, idx) => {\n  const base = pre.json;\n  const rawAi = aiItems[idx]?.json?.output || aiItems[idx]?.json || {};\n  const hasAi = typeof rawAi.fitScore === 'number' && !Number.isNaN(rawAi.fitScore);\n  const aiScore = hasAi ? Math.max(0, Math.min(100, Math.round(rawAi.fitScore))) : base.ruleScore;\n  const finalScore = Math.round(base.ruleScore * 0.4 + aiScore * 0.6);\n  const tier = finalScore >= hotThreshold ? 'hot' : (finalScore >= warmThreshold ? 'warm' : 'cold');\n  const subject = rawAi.memoSubject || `[IP Prior-Art Review] ${base.publicationNumber} \u2014 ${base.title}`;\n  const body = rawAi.memoBody || `Prior-art review requested for ${base.publicationNumber} (${base.assignees}).\\n\\nURL: ${base.googlePatentsUrl}`;\n  return {\n    json: {\n      ...base,\n      aiScore,\n      finalScore,\n      tier,\n      aiSummary: rawAi.overlapSummary || base.actorOverlapNotes || base.ruleReasons,\n      redFlags: Array.isArray(rawAi.designAroundPoints) ? rawAi.designAroundPoints.join('; ') : '',\n      draftRecipientEmail: String(cfg.ipCounselEmail || cfg.digestEmail || ''),\n      draftSubject: subject,\n      draftHtmlBody: String(body).replace(/\\n/g, '<br/>\\n'),\n      displayTitle: `${base.publicationNumber} \u2014 ${base.title}`,\n      displaySubtitle: `${base.assignees || 'Unassigned'} \u2022 ${base.citedByCount} citations`,\n      reviewStatus: tier === 'hot' ? 'Pending R&D Escalation' : 'Auto-Triaged',\n      firstSeenAt: new Date().toISOString(),\n    },\n  };\n});"
+        "jsCode": "const escapeHtml = (s) => String(s ?? '')\n  .replace(/&/g, '&amp;')\n  .replace(/</g, '&lt;')\n  .replace(/>/g, '&gt;')\n  .replace(/\"/g, '&quot;');\nconst cfg = $('Config').first().json;\nconst hotThreshold = Number(cfg.hotThreshold || 72);\nconst warmThreshold = Number(cfg.warmThreshold || 48);\nconst preItems = $('Rule-Based Citation & CPC Pre-Score').all();\nconst aiByIndex = new Map();\n$input.all().forEach((item, i) => {\n  const p = item.pairedItem;\n  const origIdx = typeof p === 'number' ? p : (typeof p?.item === 'number' ? p.item : i);\n  if (!item.json?.error && !aiByIndex.has(origIdx)) {\n    aiByIndex.set(origIdx, item.json?.output || item.json || {});\n  }\n});\n\nreturn preItems.map((pre, idx) => {\n  const base = pre.json;\n  const rawAi = aiByIndex.get(idx) || {};\n  const hasAi = typeof rawAi.fitScore === 'number' && !Number.isNaN(rawAi.fitScore);\n  const aiStatus = hasAi ? 'AI Qualified' : 'Rule Fallback (LLM Unavailable)';\n  const aiScore = hasAi ? Math.max(0, Math.min(100, Math.round(rawAi.fitScore))) : base.ruleScore;\n  const finalScore = Math.round(base.ruleScore * 0.4 + aiScore * 0.6);\n  const tier = finalScore >= hotThreshold ? 'hot' : (finalScore >= warmThreshold ? 'warm' : 'cold');\n  const subject = rawAi.memoSubject || `[IP Prior-Art Review] ${base.publicationNumber} \u2014 ${base.title}`;\n  const body = rawAi.memoBody || `Prior-art review requested for ${base.publicationNumber} (${base.assignees}).\\n\\nURL: ${base.googlePatentsUrl}`;\n  return {\n    json: {\n      ...base,\n      aiScore,\n      aiStatus,\n      finalScore,\n      tier,\n      aiSummary: rawAi.overlapSummary || base.actorOverlapNotes || base.ruleReasons,\n      redFlags: Array.isArray(rawAi.designAroundPoints) ? rawAi.designAroundPoints.join('; ') : '',\n      draftRecipientEmail: String(cfg.ipCounselEmail || cfg.digestEmail || ''),\n      draftSubject: subject,\n      draftHtmlBody: escapeHtml(body).replace(/\\n/g, '<br/>\\n'),\n      displayTitle: `${base.publicationNumber} \u2014 ${base.title}`,\n      displaySubtitle: `${base.assignees || 'Unassigned'} \u2022 ${base.citedByCount} citations`,\n      reviewStatus: tier === 'hot' ? 'Pending R&D Escalation' : 'Auto-Triaged',\n      reviewedAt: '',\n      firstSeenAt: new Date().toISOString(),\n    },\n  };\n});"
       }
     },
     {
@@ -839,6 +839,7 @@
             "publicationNumber": "={{ $json.publicationNumber }}",
             "tier": "={{ $json.tier }}",
             "finalScore": "={{ $json.finalScore }}",
+            "aiStatus": "={{ $json.aiStatus }}",
             "title": "={{ $json.title }}",
             "assignees": "={{ $json.assignees }}",
             "cpcCodes": "={{ $json.cpcCodes }}",
@@ -849,6 +850,7 @@
             "redFlags": "={{ $json.redFlags }}",
             "googlePatentsUrl": "={{ $json.googlePatentsUrl }}",
             "reviewStatus": "={{ $json.reviewStatus }}",
+            "reviewedAt": "={{ $json.reviewedAt }}",
             "firstSeenAt": "={{ $json.firstSeenAt }}"
           },
           "schema": [
@@ -873,6 +875,15 @@
             {
               "id": "finalScore",
               "displayName": "finalScore",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "aiStatus",
+              "displayName": "aiStatus",
               "required": false,
               "defaultMatch": false,
               "display": true,
@@ -970,6 +981,15 @@
               "canBeUsedToMatch": true
             },
             {
+              "id": "reviewedAt",
+              "displayName": "reviewedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
               "id": "firstSeenAt",
               "displayName": "firstSeenAt",
               "required": false,
@@ -993,12 +1013,27 @@
       "waitBetweenTries": 4000
     },
     {
+      "id": "abab2dff-22a3-5d16-9446-46a8b5daa50b",
+      "name": "Commit Seen Keys to Static Memory",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3760,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Records seen keys in static memory only after Sheets upsert succeeds.",
+      "parameters": {
+        "jsCode": "const staticData = $getWorkflowStaticData('global');\nconst existing = Array.isArray(staticData.seenPatents) ? staticData.seenPatents : [];\nconst added = $input.all()\n  .map((i) => String(i.json.publicationNumber || '').trim())\n  .filter(Boolean);\nstaticData.seenPatents = [...new Set([...existing, ...added])].slice(-5000);\nreturn $input.all();"
+      }
+    },
+    {
       "id": "fa416ea1-208f-5bd6-a9f8-f7aac2b5e917",
       "name": "Route by Priority Tier",
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3.2,
       "position": [
-        3780,
+        3980,
         360
       ],
       "notesInFlow": true,
@@ -1089,14 +1124,43 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        4040,
-        300
+        4260,
+        340
       ],
       "notesInFlow": true,
-      "notes": "Formats interactive Slack approval brief while preserving draft fields.",
+      "notes": "Rehydrates full draft fields and formats interactive Slack approval cards.",
       "parameters": {
-        "jsCode": "const fullByKey = Object.fromEntries(\n  $('Merge AI Verdict & Fallback').all().map((i) => [String(i.json.publicationNumber || ''), i.json])\n);\nreturn $input.all().map((i) => ({ ...(fullByKey[String(i.json.publicationNumber || '')] || {}), ...i.json })).map((json) => ({\n  json: {\n    ...json,\n    slackMessage:\n      `*High-Overlap Prior-Art Hit (${json.finalScore}/100):* ${json.publicationNumber} \u2014 ${json.title}\\n` +\n      `\u2022 *Assignee:* ${json.assignees || 'Individual'} | *Citations:* ${json.citedByCount} | *CPC:* ${json.cpcCodes}\\n` +\n      `\u2022 *Claim Conflict:* ${json.aiSummary}\\n` +\n      `\u2022 *Google Patents:* ${json.googlePatentsUrl}`,\n  },\n}));"
+        "jsCode": "const fullByKey = Object.fromEntries(\n  $('Merge AI Verdict & Fallback').all().map((i) => [String(i.json.publicationNumber || ''), i.json])\n);\nreturn $input.all().map((i) => ({ ...(fullByKey[String(i.json.publicationNumber || '')] || {}), ...i.json })).map((json) => ({\n  json: {\n    ...json,\n    slackMessage:\n      `*High-Overlap Prior-Art Hit (${json.finalScore}/100) [${json.aiStatus}]:* ${json.publicationNumber} \u2014 ${json.title}\\n` +\n      `\u2022 *Assignee:* ${json.assignees || 'Individual'} | *Citations:* ${json.citedByCount} | *CPC:* ${json.cpcCodes}\\n` +\n      `\u2022 *Claim Conflict:* ${json.aiSummary}\\n` +\n      `\u2022 *Google Patents:* ${json.googlePatentsUrl}`,\n  },\n}));"
       }
+    },
+    {
+      "id": "487c41ef-c3f2-5ff9-bf22-c2d675d46c33",
+      "name": "Loop Over Hot Items",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        4480,
+        340
+      ],
+      "notesInFlow": true,
+      "notes": "Iterates 1 Hot record at a time so Slack sendAndWait handles every match.",
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      }
+    },
+    {
+      "id": "240168ea-c066-5150-a665-3996d3b5f629",
+      "name": "Hot Approvals Complete",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        4720,
+        520
+      ],
+      "notesInFlow": true,
+      "notes": "Clean exit once every Hot item has been reviewed in Slack.",
+      "parameters": {}
     },
     {
       "id": "e81ffcad-48ef-5e35-b666-7970c3fa3e74",
@@ -1104,8 +1168,8 @@
       "type": "n8n-nodes-base.slack",
       "typeVersion": 2.3,
       "position": [
-        4280,
-        300
+        4720,
+        320
       ],
       "notesInFlow": true,
       "notes": "Human-in-the-loop gate: waits up to 24h for Approve or Dismiss.",
@@ -1149,14 +1213,81 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        4520,
+        4960,
+        320
+      ],
+      "notesInFlow": true,
+      "notes": "Distinguishes Approved, Approved without email, Dismissed, and 24h Timeout.",
+      "parameters": {
+        "jsCode": "const currentItem = $('Loop Over Hot Items').first().json;\nconst rawApproved = $json.data?.approved;\nconst hasEmail = Boolean(String(currentItem.draftRecipientEmail || '').trim());\nlet canCreateDraft = false;\nlet reviewStatus = 'Approval Timed Out (24h)';\nif (rawApproved === true && hasEmail) {\n  canCreateDraft = true;\n  reviewStatus = 'Approved - Draft Created';\n} else if (rawApproved === true) {\n  reviewStatus = 'Approved - No Recipient Email';\n} else if (rawApproved === false) {\n  reviewStatus = 'Dismissed in Slack';\n}\nreturn [{\n  json: {\n    ...currentItem,\n    approved: rawApproved === true,\n    canCreateDraft,\n    reviewStatus,\n    reviewedAt: new Date().toISOString(),\n  },\n}];"
+      }
+    },
+    {
+      "id": "b479f4e8-86ff-51ec-bf50-0b2ef3a681d8",
+      "name": "Approved for Gmail Draft?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        5200,
+        320
+      ],
+      "notesInFlow": true,
+      "notes": "Creates a Gmail draft only when approved in Slack and recipient email exists.",
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "leftValue": "",
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "cc18fd3c-a15f-5a61-adf0-69b8d258254a",
+              "leftValue": "={{ $json.canCreateDraft }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "41e2c8f0-20f3-5688-9c18-847cb4874abd",
+      "name": "Gmail: Create Patent Counsel Review Draft",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        5440,
         300
       ],
       "notesInFlow": true,
-      "notes": "Restores lead/item context and stamps reviewStatus + timestamp.",
+      "notes": "Creates a ready-to-review HTML Gmail draft addressed via options.sendTo.",
       "parameters": {
-        "jsCode": "const cardItem = $('Build Slack Approval Card').item?.json || $('Build Slack Approval Card').first().json;\nconst approved = Boolean($json.data?.approved);\nreturn [{\n  json: {\n    ...cardItem,\n    approved,\n    reviewStatus: approved ? 'Approved - Draft Created' : 'Dismissed in Slack',\n    reviewedAt: new Date().toISOString(),\n  },\n}];"
-      }
+        "resource": "draft",
+        "subject": "={{ $json.draftSubject }}",
+        "emailType": "html",
+        "message": "={{ $json.draftHtmlBody }}",
+        "options": {
+          "sendTo": "={{ $json.draftRecipientEmail }}"
+        }
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "YOUR_GMAIL_CREDENTIAL",
+          "name": "Gmail OAuth2"
+        }
+      },
+      "webhookId": "03a1fad3-886d-5801-a94f-56bf0cc4f4ce",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 4000
     },
     {
       "id": "cdb71906-2973-553e-9831-923a5bf73748",
@@ -1164,11 +1295,11 @@
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
       "position": [
-        4740,
-        300
+        5680,
+        380
       ],
       "notesInFlow": true,
-      "notes": "Writes Approved or Dismissed status back to the matching Sheet row.",
+      "notes": "Writes final reviewStatus + timestamp to Sheets, then advances Hot loop.",
       "parameters": {
         "operation": "appendOrUpdate",
         "documentId": {
@@ -1187,9 +1318,9 @@
             "publicationNumber"
           ],
           "value": {
-            "publicationNumber": "={{ $json.publicationNumber }}",
-            "reviewStatus": "={{ $json.reviewStatus }}",
-            "reviewedAt": "={{ $json.reviewedAt }}"
+            "publicationNumber": "={{ $('Record Human Review Decision').first().json.publicationNumber }}",
+            "reviewStatus": "={{ $('Record Human Review Decision').first().json.reviewStatus }}",
+            "reviewedAt": "={{ $('Record Human Review Decision').first().json.reviewedAt }}"
           },
           "schema": [
             {
@@ -1234,107 +1365,18 @@
       "waitBetweenTries": 4000
     },
     {
-      "id": "b479f4e8-86ff-51ec-bf50-0b2ef3a681d8",
-      "name": "Approved for Gmail Draft?",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.2,
-      "position": [
-        4960,
-        300
-      ],
-      "notesInFlow": true,
-      "notes": "Creates a Gmail draft only when approved and recipient email exists.",
-      "parameters": {
-        "conditions": {
-          "options": {
-            "version": 2,
-            "leftValue": "",
-            "caseSensitive": true,
-            "typeValidation": "strict"
-          },
-          "combinator": "and",
-          "conditions": [
-            {
-              "id": "cc18fd3c-a15f-5a61-adf0-69b8d258254a",
-              "leftValue": "={{ $json.approved }}",
-              "rightValue": true,
-              "operator": {
-                "type": "boolean",
-                "operation": "true",
-                "singleValue": true
-              }
-            },
-            {
-              "id": "90cb1526-7f5a-568d-b0fc-aea3147241c0",
-              "leftValue": "={{ $json.draftRecipientEmail }}",
-              "rightValue": "",
-              "operator": {
-                "type": "string",
-                "operation": "notEmpty"
-              }
-            }
-          ]
-        },
-        "options": {}
-      }
-    },
-    {
-      "id": "41e2c8f0-20f3-5688-9c18-847cb4874abd",
-      "name": "Gmail: Create Patent Counsel Review Draft",
-      "type": "n8n-nodes-base.gmail",
-      "typeVersion": 2.2,
-      "position": [
-        5200,
-        240
-      ],
-      "notesInFlow": true,
-      "notes": "Creates a ready-to-review HTML Gmail draft addressed via options.sendTo.",
-      "parameters": {
-        "resource": "draft",
-        "subject": "={{ $json.draftSubject }}",
-        "emailType": "html",
-        "message": "={{ $json.draftHtmlBody }}",
-        "options": {
-          "sendTo": "={{ $json.draftRecipientEmail }}"
-        }
-      },
-      "credentials": {
-        "gmailOAuth2": {
-          "id": "YOUR_GMAIL_CREDENTIAL",
-          "name": "Gmail OAuth2"
-        }
-      },
-      "webhookId": "03a1fad3-886d-5801-a94f-56bf0cc4f4ce",
-      "retryOnFail": true,
-      "maxTries": 3,
-      "waitBetweenTries": 4000
-    },
-    {
-      "id": "4379ef8c-94c7-5f81-8738-260fc50f135c",
-      "name": "Dismissed or No Recipient Email",
-      "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1,
-      "position": [
-        5200,
-        420
-      ],
-      "notesInFlow": true,
-      "notes": "Ends branch cleanly when dismissed in Slack or email is missing.",
-      "parameters": {}
-    },
-    {
       "id": "4b2f095c-e49a-57ff-aaec-50e2bae34b0c",
       "name": "Build Warm HTML Digest",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        4040,
+        4260,
         960
       ],
       "notesInFlow": true,
-      "notes": "Bundles all Warm-tier rows into a single HTML summary table.",
+      "notes": "Bundles all Warm-tier rows into a single HTML-escaped summary table.",
       "parameters": {
-        "jsCode": "const fullByKey = Object.fromEntries(\n  $('Merge AI Verdict & Fallback').all().map((i) => [String(i.json.publicationNumber || ''), i.json])\n);\nconst items = $input.all().map((i) => ({ ...(fullByKey[String(i.json.publicationNumber || '')] || {}), ...i.json }));\nconst rowsHtml = items.map((r) => (\n  `<tr><td style=\"padding:8px;border:1px solid #ddd;\"><b>${r.displayTitle || ''}</b><br/>` +\n  `<small>${r.displaySubtitle || ''}</small></td>` +\n  `<td style=\"padding:8px;border:1px solid #ddd;\">${r.finalScore ?? ''}</td>` +\n  `<td style=\"padding:8px;border:1px solid #ddd;\">${r.aiSummary || ''}</td></tr>`\n)).join('');\nreturn [{\n  json: {\n    subject: `[Patent Watch] Warm USPTO Prior-Art Digest (${items.length} warm matches)`,\n    html: `<h2>Warm Pipeline Digest (${items.length})</h2>` +\n      `<table style=\"border-collapse:collapse;width:100%;font-family:sans-serif;\">` +\n      `<thead><tr><th>Record</th><th>Score</th><th>Summary</th></tr></thead>` +\n      `<tbody>${rowsHtml}</tbody></table>`,\n  },\n}];"
+        "jsCode": "const escapeHtml = (s) => String(s ?? '')\n  .replace(/&/g, '&amp;')\n  .replace(/</g, '&lt;')\n  .replace(/>/g, '&gt;')\n  .replace(/\"/g, '&quot;');\nconst fullByKey = Object.fromEntries(\n  $('Merge AI Verdict & Fallback').all().map((i) => [String(i.json.publicationNumber || ''), i.json])\n);\nconst items = $input.all().map((i) => ({ ...(fullByKey[String(i.json.publicationNumber || '')] || {}), ...i.json }));\nconst rowsHtml = items.map((r) => (\n  `<tr><td style=\"padding:8px;border:1px solid #ddd;\"><b>${escapeHtml(r.displayTitle)}</b><br/>` +\n  `<small>${escapeHtml(r.displaySubtitle)}</small></td>` +\n  `<td style=\"padding:8px;border:1px solid #ddd;\">${escapeHtml(r.finalScore)}</td>` +\n  `<td style=\"padding:8px;border:1px solid #ddd;\">${escapeHtml(r.aiSummary)}</td></tr>`\n)).join('');\nreturn [{\n  json: {\n    subject: `[Patent Watch] Warm USPTO Prior-Art Digest (${items.length} warm matches)`,\n    html: `<h2>Warm Pipeline Digest (${items.length})</h2>` +\n      `<table style=\"border-collapse:collapse;width:100%;font-family:sans-serif;\">` +\n      `<thead><tr><th>Record</th><th>Score</th><th>Summary</th></tr></thead>` +\n      `<tbody>${rowsHtml}</tbody></table>`,\n  },\n}];"
       }
     },
     {
@@ -1343,7 +1385,7 @@
       "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.2,
       "position": [
-        4300,
+        4520,
         960
       ],
       "notesInFlow": true,
@@ -1374,7 +1416,7 @@
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
       "position": [
-        4040,
+        4260,
         1140
       ],
       "notesInFlow": true,
@@ -1761,6 +1803,17 @@
       "main": [
         [
           {
+            "node": "Commit Seen Keys to Static Memory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Commit Seen Keys to Static Memory": {
+      "main": [
+        [
+          {
             "node": "Route by Priority Tier",
             "type": "main",
             "index": 0
@@ -1797,6 +1850,24 @@
       "main": [
         [
           {
+            "node": "Loop Over Hot Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Hot Items": {
+      "main": [
+        [
+          {
+            "node": "Hot Approvals Complete",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
             "node": "Slack: Review & Approve Hot Item",
             "type": "main",
             "index": 0
@@ -1819,17 +1890,6 @@
       "main": [
         [
           {
-            "node": "Save Review Decision to Sheets",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Save Review Decision to Sheets": {
-      "main": [
-        [
-          {
             "node": "Approved for Gmail Draft?",
             "type": "main",
             "index": 0
@@ -1848,7 +1908,29 @@
         ],
         [
           {
-            "node": "Dismissed or No Recipient Email",
+            "node": "Save Review Decision to Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail: Create Patent Counsel Review Draft": {
+      "main": [
+        [
+          {
+            "node": "Save Review Decision to Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Review Decision to Sheets": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Hot Items",
             "type": "main",
             "index": 0
           }

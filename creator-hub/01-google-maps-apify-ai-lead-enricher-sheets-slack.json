@@ -90,9 +90,9 @@
         80
       ],
       "parameters": {
-        "width": 460,
+        "width": 660,
         "height": 190,
-        "content": "### 5. Idempotent Google Sheets Upsert & Tier Switch\nUpserts on `domain` (`appendOrUpdate`) so re-runs never duplicate rows, then splits `Hot`, `Warm`, and `Cold` leads.",
+        "content": "### 5. Idempotent Google Sheets Upsert & Tier Switch\nUpserts on `domain` (`appendOrUpdate`), commits seen domains to static memory, and splits `Hot`, `Warm`, and `Cold` leads.",
         "color": 5
       }
     },
@@ -102,13 +102,13 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        5400,
+        5600,
         80
       ],
       "parameters": {
-        "width": 1380,
+        "width": 1620,
         "height": 190,
-        "content": "### 6. Human-in-the-Loop Slack Approval -> Personalized Gmail Draft\nPauses up to 24h for sales rep approval in Slack (`Approve Outreach` / `Dismiss`), logs the decision to Sheets, and creates a ready-to-send HTML Gmail draft.",
+        "content": "### 6. Human-in-the-Loop Slack Approval -> Personalized Gmail Draft\nLoops 1 Hot lead at a time through Slack (`Approve Outreach` / `Dismiss`), creates a ready-to-send HTML Gmail draft, and logs the decision to Sheets.",
         "color": 4
       }
     },
@@ -118,7 +118,7 @@
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        5400,
+        5600,
         760
       ],
       "parameters": {
@@ -274,7 +274,7 @@
             {
               "id": "c-poll",
               "name": "maxPollAttempts",
-              "value": 24,
+              "value": 36,
               "type": "number"
             },
             {
@@ -448,9 +448,9 @@
         360
       ],
       "notesInFlow": true,
-      "notes": "Pause between status checks to avoid rate-limiting Apify.",
+      "notes": "Pause 10s between status checks (6-min total poll budget).",
       "parameters": {
-        "amount": 5,
+        "amount": 10,
         "unit": "seconds"
       },
       "webhookId": "5dbe5e33-aca9-5204-a94f-2a96ce4b4a65"
@@ -649,7 +649,7 @@
       "notesInFlow": true,
       "notes": "Filters social links and domains already stored in Sheets or static memory.",
       "parameters": {
-        "jsCode": "const blockedHosts = ['facebook.com', 'instagram.com', 'yelp.com', 'linkedin.com', 'linktr.ee', 'youtube.com'];\nconst cfg = $('Config').first().json;\nconst sheetDomains = new Set(\n  $('Read Existing Sheet Rows').all()\n    .map((r) => String(r.json.domain || '').trim().toLowerCase())\n    .filter(Boolean)\n);\nconst staticData = $getWorkflowStaticData('global');\nconst memoryList = Array.isArray(staticData.seenDomains) ? staticData.seenDomains : [];\nconst memorySet = new Set(memoryList);\nconst batchSeen = new Set();\nconst cleanUrls = [];\nconst mapsByDomain = {};\n\nfor (const item of $input.all()) {\n  const rawUrl = String(item.json.website || '').trim();\n  if (!rawUrl) continue;\n  try {\n    const parsed = new URL(rawUrl.startsWith('http') ? rawUrl : `https://${rawUrl}`);\n    const host = parsed.hostname.replace(/^www\\./i, '').toLowerCase();\n    if (!host || blockedHosts.some((b) => host === b || host.endsWith(`.${b}`))) continue;\n    if (sheetDomains.has(host) || memorySet.has(host) || batchSeen.has(host)) continue;\n    batchSeen.add(host);\n    cleanUrls.push(`${parsed.protocol}//${parsed.hostname}`);\n    mapsByDomain[host] = {\n      mapsTitle: item.json.title || '',\n      mapsPhone: item.json.phone || '',\n      mapsAddress: item.json.address || '',\n      mapsRating: Number(item.json.totalScore || 0),\n      mapsReviews: Number(item.json.reviewsCount || 0),\n    };\n  } catch {\n    // Skip malformed directory URLs.\n  }\n}\n\nconst selectedUrls = cleanUrls.slice(0, Number(cfg.maxDomainsPerRun || 20));\nconst selectedHosts = selectedUrls.map((u) => new URL(u).hostname.replace(/^www\\./i, '').toLowerCase());\nstaticData.seenDomains = [...new Set([...memoryList, ...selectedHosts])].slice(-5000);\n\nreturn [{\n  json: {\n    urls: selectedUrls,\n    newCount: selectedUrls.length,\n    maxExtraPages: Number(cfg.maxExtraPages || 2),\n    mapsByDomain,\n  },\n}];"
+        "jsCode": "const blockedHosts = ['facebook.com', 'instagram.com', 'yelp.com', 'linkedin.com', 'linktr.ee', 'youtube.com'];\nconst cfg = $('Config').first().json;\nconst sheetDomains = new Set(\n  $('Read Existing Sheet Rows').all()\n    .map((r) => String(r.json.domain || '').trim().toLowerCase())\n    .filter(Boolean)\n);\nconst staticData = $getWorkflowStaticData('global');\nconst memoryList = Array.isArray(staticData.seenDomains) ? staticData.seenDomains : [];\nconst memorySet = new Set(memoryList);\nconst batchSeen = new Set();\nconst cleanUrls = [];\nconst mapsByDomain = {};\n\nfor (const item of $input.all()) {\n  const rawUrl = String(item.json.website || '').trim();\n  if (!rawUrl) continue;\n  try {\n    const parsed = new URL(rawUrl.startsWith('http') ? rawUrl : `https://${rawUrl}`);\n    const host = parsed.hostname.replace(/^www\\./i, '').toLowerCase();\n    if (!host || blockedHosts.some((b) => host === b || host.endsWith(`.${b}`))) continue;\n    if (sheetDomains.has(host) || memorySet.has(host) || batchSeen.has(host)) continue;\n    batchSeen.add(host);\n    cleanUrls.push(`${parsed.protocol}//${parsed.hostname}`);\n    mapsByDomain[host] = {\n      mapsTitle: item.json.title || '',\n      mapsPhone: item.json.phone || '',\n      mapsAddress: item.json.address || '',\n      mapsRating: Number(item.json.totalScore || 0),\n      mapsReviews: Number(item.json.reviewsCount || 0),\n    };\n  } catch {\n    // Skip malformed directory URLs.\n  }\n}\n\nconst selectedUrls = cleanUrls.slice(0, Number(cfg.maxDomainsPerRun || 20));\n\nreturn [{\n  json: {\n    urls: selectedUrls,\n    newCount: selectedUrls.length,\n    maxExtraPages: Number(cfg.maxExtraPages || 2),\n    mapsByDomain,\n  },\n}];"
       }
     },
     {
@@ -753,9 +753,9 @@
         360
       ],
       "notesInFlow": true,
-      "notes": "Pause between status checks to avoid rate-limiting Apify.",
+      "notes": "Pause 10s between status checks (6-min total poll budget).",
       "parameters": {
-        "amount": 5,
+        "amount": 10,
         "unit": "seconds"
       },
       "webhookId": "e08582e1-33ac-5cf6-9b26-1b293b84affb"
@@ -1045,7 +1045,7 @@
       "notesInFlow": true,
       "notes": "Blends ruleScore + AI score with graceful fallback if LLM failed.",
       "parameters": {
-        "jsCode": "const cfg = $('Config').first().json;\nconst hotThreshold = Number(cfg.hotThreshold || 72);\nconst warmThreshold = Number(cfg.warmThreshold || 48);\nconst preItems = $('Rule-Based Lead Pre-Score').all();\nconst aiItems = $input.all();\n\nreturn preItems.map((pre, idx) => {\n  const base = pre.json;\n  const rawAi = aiItems[idx]?.json?.output || aiItems[idx]?.json || {};\n  const hasAiScore = typeof rawAi.fitScore === 'number' && !Number.isNaN(rawAi.fitScore);\n  const aiScore = hasAiScore ? Math.max(0, Math.min(100, Math.round(rawAi.fitScore))) : base.ruleScore;\n  const finalScore = Math.round(base.ruleScore * 0.4 + aiScore * 0.6);\n  let tier = 'cold';\n  if (finalScore >= hotThreshold && base.primaryEmail) tier = 'hot';\n  else if (finalScore >= warmThreshold) tier = 'warm';\n  const subject = rawAi.emailSubject || `Quick question for ${base.companyName}`;\n  const bodyText = rawAi.emailBody || (\n    `Hi ${base.decisionMaker ? base.decisionMaker.split(' (')[0] : base.companyName + ' team'},\\n\\n` +\n    `Noticed your work across ${base.primaryServices || 'your local service territory'} and wanted to share a tailored idea.`\n  );\n  return {\n    json: {\n      ...base,\n      aiScore,\n      finalScore,\n      tier,\n      aiSummary: rawAi.fitSummary || base.actorIcpNotes || base.ruleReasons,\n      redFlags: Array.isArray(rawAi.redFlags) ? rawAi.redFlags.join('; ') : '',\n      draftRecipientEmail: base.primaryEmail,\n      draftSubject: subject,\n      draftHtmlBody: String(bodyText).replace(/\\n/g, '<br/>\\n'),\n      displayTitle: `${base.companyName} (${base.domain})`,\n      displaySubtitle: `${base.primaryEmail || base.primaryPhone || 'No direct contact'} \u2022 ${base.decisionMaker || 'General inbox'}`,\n      reviewStatus: tier === 'hot' ? 'Pending Slack Approval' : 'Auto-Triaged',\n      firstSeenAt: new Date().toISOString(),\n    },\n  };\n});"
+        "jsCode": "const escapeHtml = (s) => String(s ?? '')\n  .replace(/&/g, '&amp;')\n  .replace(/</g, '&lt;')\n  .replace(/>/g, '&gt;')\n  .replace(/\"/g, '&quot;');\nconst cfg = $('Config').first().json;\nconst hotThreshold = Number(cfg.hotThreshold || 72);\nconst warmThreshold = Number(cfg.warmThreshold || 48);\nconst preItems = $('Rule-Based Lead Pre-Score').all();\nconst aiByIndex = new Map();\n$input.all().forEach((item, i) => {\n  const p = item.pairedItem;\n  const origIdx = typeof p === 'number' ? p : (typeof p?.item === 'number' ? p.item : i);\n  if (!item.json?.error && !aiByIndex.has(origIdx)) {\n    aiByIndex.set(origIdx, item.json?.output || item.json || {});\n  }\n});\n\nreturn preItems.map((pre, idx) => {\n  const base = pre.json;\n  const rawAi = aiByIndex.get(idx) || {};\n  const hasAiScore = typeof rawAi.fitScore === 'number' && !Number.isNaN(rawAi.fitScore);\n  const aiStatus = hasAiScore ? 'AI Qualified' : 'Rule Fallback (LLM Unavailable)';\n  const aiScore = hasAiScore ? Math.max(0, Math.min(100, Math.round(rawAi.fitScore))) : base.ruleScore;\n  const finalScore = Math.round(base.ruleScore * 0.4 + aiScore * 0.6);\n  let tier = 'cold';\n  if (finalScore >= hotThreshold && base.primaryEmail) tier = 'hot';\n  else if (finalScore >= warmThreshold) tier = 'warm';\n  const subject = rawAi.emailSubject || `Quick question for ${base.companyName}`;\n  const bodyText = rawAi.emailBody || (\n    `Hi ${base.decisionMaker ? base.decisionMaker.split(' (')[0] : base.companyName + ' team'},\\n\\n` +\n    `Noticed your work across ${base.primaryServices || 'your local service territory'} and wanted to share a tailored idea.`\n  );\n  return {\n    json: {\n      ...base,\n      aiScore,\n      aiStatus,\n      finalScore,\n      tier,\n      aiSummary: rawAi.fitSummary || base.actorIcpNotes || base.ruleReasons,\n      redFlags: Array.isArray(rawAi.redFlags) ? rawAi.redFlags.join('; ') : '',\n      draftRecipientEmail: base.primaryEmail,\n      draftSubject: subject,\n      draftHtmlBody: escapeHtml(bodyText).replace(/\\n/g, '<br/>\\n'),\n      displayTitle: `${base.companyName} (${base.domain})`,\n      displaySubtitle: `${base.primaryEmail || base.primaryPhone || 'No direct contact'} \u2022 ${base.decisionMaker || 'General inbox'}`,\n      reviewStatus: tier === 'hot' ? 'Pending Slack Approval' : 'Auto-Triaged',\n      reviewedAt: '',\n      firstSeenAt: new Date().toISOString(),\n    },\n  };\n});"
       }
     },
     {
@@ -1081,6 +1081,7 @@
             "companyName": "={{ $json.companyName }}",
             "tier": "={{ $json.tier }}",
             "finalScore": "={{ $json.finalScore }}",
+            "aiStatus": "={{ $json.aiStatus }}",
             "primaryEmail": "={{ $json.primaryEmail }}",
             "primaryPhone": "={{ $json.primaryPhone }}",
             "decisionMaker": "={{ $json.decisionMaker }}",
@@ -1091,6 +1092,7 @@
             "mapsRating": "={{ $json.mapsRating }}",
             "mapsReviews": "={{ $json.mapsReviews }}",
             "reviewStatus": "={{ $json.reviewStatus }}",
+            "reviewedAt": "={{ $json.reviewedAt }}",
             "firstSeenAt": "={{ $json.firstSeenAt }}"
           },
           "schema": [
@@ -1124,6 +1126,15 @@
             {
               "id": "finalScore",
               "displayName": "finalScore",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "aiStatus",
+              "displayName": "aiStatus",
               "required": false,
               "defaultMatch": false,
               "display": true,
@@ -1221,6 +1232,15 @@
               "canBeUsedToMatch": true
             },
             {
+              "id": "reviewedAt",
+              "displayName": "reviewedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
               "id": "firstSeenAt",
               "displayName": "firstSeenAt",
               "required": false,
@@ -1244,12 +1264,27 @@
       "waitBetweenTries": 4000
     },
     {
+      "id": "2f94ef89-04a6-5e45-a434-95133ee71f12",
+      "name": "Commit Seen Keys to Static Memory",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5120,
+        360
+      ],
+      "notesInFlow": true,
+      "notes": "Records seen keys in static memory only after Sheets upsert succeeds.",
+      "parameters": {
+        "jsCode": "const staticData = $getWorkflowStaticData('global');\nconst existing = Array.isArray(staticData.seenDomains) ? staticData.seenDomains : [];\nconst added = $input.all()\n  .map((i) => String(i.json.domain || '').trim())\n  .filter(Boolean);\nstaticData.seenDomains = [...new Set([...existing, ...added])].slice(-5000);\nreturn $input.all();"
+      }
+    },
+    {
       "id": "d1eda6f8-605a-5e4e-ad22-6e935e7fc13c",
       "name": "Route by Priority Tier",
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3.2,
       "position": [
-        5140,
+        5340,
         360
       ],
       "notesInFlow": true,
@@ -1340,14 +1375,43 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        5400,
-        300
+        5620,
+        340
       ],
       "notesInFlow": true,
-      "notes": "Formats interactive Slack approval brief while preserving draft fields.",
+      "notes": "Rehydrates full draft fields and formats interactive Slack approval cards.",
       "parameters": {
-        "jsCode": "const fullByKey = Object.fromEntries(\n  $('Merge AI Verdict & Fallback').all().map((i) => [String(i.json.domain || ''), i.json])\n);\nreturn $input.all().map((i) => ({ ...(fullByKey[String(i.json.domain || '')] || {}), ...i.json })).map((json) => ({\n  json: {\n    ...json,\n    slackMessage:\n      `*Hot B2B Lead Ready for Outreach (${json.finalScore}/100):* ${json.companyName} (${json.domain})\\n` +\n      `\u2022 *Contact:* ${json.primaryEmail} | *Leader:* ${json.decisionMaker || 'Team inbox'} | *Phone:* ${json.primaryPhone || 'N/A'}\\n` +\n      `\u2022 *ICP Verdict:* ${json.aiSummary}\\n` +\n      `\u2022 *Proposed Gmail Draft Subject:* ${json.draftSubject}`,\n  },\n}));"
+        "jsCode": "const fullByKey = Object.fromEntries(\n  $('Merge AI Verdict & Fallback').all().map((i) => [String(i.json.domain || ''), i.json])\n);\nreturn $input.all().map((i) => ({ ...(fullByKey[String(i.json.domain || '')] || {}), ...i.json })).map((json) => ({\n  json: {\n    ...json,\n    slackMessage:\n      `*Hot B2B Lead Ready for Outreach (${json.finalScore}/100) [${json.aiStatus}]:* ${json.companyName} (${json.domain})\\n` +\n      `\u2022 *Contact:* ${json.primaryEmail} | *Leader:* ${json.decisionMaker || 'Team inbox'} | *Phone:* ${json.primaryPhone || 'N/A'}\\n` +\n      `\u2022 *ICP Verdict:* ${json.aiSummary}\\n` +\n      `\u2022 *Proposed Gmail Draft Subject:* ${json.draftSubject}`,\n  },\n}));"
       }
+    },
+    {
+      "id": "7ff33cef-7566-54ce-bbf5-7e1a418625e3",
+      "name": "Loop Over Hot Items",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        5840,
+        340
+      ],
+      "notesInFlow": true,
+      "notes": "Iterates 1 Hot record at a time so Slack sendAndWait handles every match.",
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      }
+    },
+    {
+      "id": "8cfb1781-33d5-59e5-86b7-bab21bff56c3",
+      "name": "Hot Approvals Complete",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        6080,
+        520
+      ],
+      "notesInFlow": true,
+      "notes": "Clean exit once every Hot item has been reviewed in Slack.",
+      "parameters": {}
     },
     {
       "id": "b8bdaa6a-a2ca-5587-bc24-6afe1e67f74a",
@@ -1355,8 +1419,8 @@
       "type": "n8n-nodes-base.slack",
       "typeVersion": 2.3,
       "position": [
-        5640,
-        300
+        6080,
+        320
       ],
       "notesInFlow": true,
       "notes": "Human-in-the-loop gate: waits up to 24h for Approve or Dismiss.",
@@ -1400,14 +1464,81 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        5880,
+        6320,
+        320
+      ],
+      "notesInFlow": true,
+      "notes": "Distinguishes Approved, Approved without email, Dismissed, and 24h Timeout.",
+      "parameters": {
+        "jsCode": "const currentItem = $('Loop Over Hot Items').first().json;\nconst rawApproved = $json.data?.approved;\nconst hasEmail = Boolean(String(currentItem.draftRecipientEmail || '').trim());\nlet canCreateDraft = false;\nlet reviewStatus = 'Approval Timed Out (24h)';\nif (rawApproved === true && hasEmail) {\n  canCreateDraft = true;\n  reviewStatus = 'Approved - Draft Created';\n} else if (rawApproved === true) {\n  reviewStatus = 'Approved - No Recipient Email';\n} else if (rawApproved === false) {\n  reviewStatus = 'Dismissed in Slack';\n}\nreturn [{\n  json: {\n    ...currentItem,\n    approved: rawApproved === true,\n    canCreateDraft,\n    reviewStatus,\n    reviewedAt: new Date().toISOString(),\n  },\n}];"
+      }
+    },
+    {
+      "id": "b26fbef5-2365-5856-8650-7d2298d5561c",
+      "name": "Approved for Gmail Draft?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        6560,
+        320
+      ],
+      "notesInFlow": true,
+      "notes": "Creates a Gmail draft only when approved in Slack and recipient email exists.",
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2,
+            "leftValue": "",
+            "caseSensitive": true,
+            "typeValidation": "strict"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "b3ea216e-b873-5374-9c4b-2abcdbe08019",
+              "leftValue": "={{ $json.canCreateDraft }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "025171de-e164-50d8-95a3-8a062206beef",
+      "name": "Gmail: Create Personalized Outreach Draft",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        6800,
         300
       ],
       "notesInFlow": true,
-      "notes": "Restores lead/item context and stamps reviewStatus + timestamp.",
+      "notes": "Creates a ready-to-review HTML Gmail draft addressed via options.sendTo.",
       "parameters": {
-        "jsCode": "const cardItem = $('Build Slack Approval Card').item?.json || $('Build Slack Approval Card').first().json;\nconst approved = Boolean($json.data?.approved);\nreturn [{\n  json: {\n    ...cardItem,\n    approved,\n    reviewStatus: approved ? 'Approved - Draft Created' : 'Dismissed in Slack',\n    reviewedAt: new Date().toISOString(),\n  },\n}];"
-      }
+        "resource": "draft",
+        "subject": "={{ $json.draftSubject }}",
+        "emailType": "html",
+        "message": "={{ $json.draftHtmlBody }}",
+        "options": {
+          "sendTo": "={{ $json.draftRecipientEmail }}"
+        }
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "YOUR_GMAIL_CREDENTIAL",
+          "name": "Gmail OAuth2"
+        }
+      },
+      "webhookId": "e48d350f-28b9-5f2c-93b0-8f210dd2a103",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 4000
     },
     {
       "id": "81d67fac-0544-5265-98d1-37b6e50096ae",
@@ -1415,11 +1546,11 @@
       "type": "n8n-nodes-base.googleSheets",
       "typeVersion": 4.5,
       "position": [
-        6100,
-        300
+        7040,
+        380
       ],
       "notesInFlow": true,
-      "notes": "Writes Approved or Dismissed status back to the matching Sheet row.",
+      "notes": "Writes final reviewStatus + timestamp to Sheets, then advances Hot loop.",
       "parameters": {
         "operation": "appendOrUpdate",
         "documentId": {
@@ -1438,9 +1569,9 @@
             "domain"
           ],
           "value": {
-            "domain": "={{ $json.domain }}",
-            "reviewStatus": "={{ $json.reviewStatus }}",
-            "reviewedAt": "={{ $json.reviewedAt }}"
+            "domain": "={{ $('Record Human Review Decision').first().json.domain }}",
+            "reviewStatus": "={{ $('Record Human Review Decision').first().json.reviewStatus }}",
+            "reviewedAt": "={{ $('Record Human Review Decision').first().json.reviewedAt }}"
           },
           "schema": [
             {
@@ -1485,107 +1616,18 @@
       "waitBetweenTries": 4000
     },
     {
-      "id": "b26fbef5-2365-5856-8650-7d2298d5561c",
-      "name": "Approved for Gmail Draft?",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.2,
-      "position": [
-        6320,
-        300
-      ],
-      "notesInFlow": true,
-      "notes": "Creates a Gmail draft only when approved and recipient email exists.",
-      "parameters": {
-        "conditions": {
-          "options": {
-            "version": 2,
-            "leftValue": "",
-            "caseSensitive": true,
-            "typeValidation": "strict"
-          },
-          "combinator": "and",
-          "conditions": [
-            {
-              "id": "b3ea216e-b873-5374-9c4b-2abcdbe08019",
-              "leftValue": "={{ $json.approved }}",
-              "rightValue": true,
-              "operator": {
-                "type": "boolean",
-                "operation": "true",
-                "singleValue": true
-              }
-            },
-            {
-              "id": "7ed58be3-d8e7-51e6-abdf-22f7f7f88908",
-              "leftValue": "={{ $json.draftRecipientEmail }}",
-              "rightValue": "",
-              "operator": {
-                "type": "string",
-                "operation": "notEmpty"
-              }
-            }
-          ]
-        },
-        "options": {}
-      }
-    },
-    {
-      "id": "025171de-e164-50d8-95a3-8a062206beef",
-      "name": "Gmail: Create Personalized Outreach Draft",
-      "type": "n8n-nodes-base.gmail",
-      "typeVersion": 2.2,
-      "position": [
-        6560,
-        240
-      ],
-      "notesInFlow": true,
-      "notes": "Creates a ready-to-review HTML Gmail draft addressed via options.sendTo.",
-      "parameters": {
-        "resource": "draft",
-        "subject": "={{ $json.draftSubject }}",
-        "emailType": "html",
-        "message": "={{ $json.draftHtmlBody }}",
-        "options": {
-          "sendTo": "={{ $json.draftRecipientEmail }}"
-        }
-      },
-      "credentials": {
-        "gmailOAuth2": {
-          "id": "YOUR_GMAIL_CREDENTIAL",
-          "name": "Gmail OAuth2"
-        }
-      },
-      "webhookId": "e48d350f-28b9-5f2c-93b0-8f210dd2a103",
-      "retryOnFail": true,
-      "maxTries": 3,
-      "waitBetweenTries": 4000
-    },
-    {
-      "id": "4f846d50-fd42-539a-b610-4c348bfcd489",
-      "name": "Dismissed or No Recipient Email",
-      "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1,
-      "position": [
-        6560,
-        420
-      ],
-      "notesInFlow": true,
-      "notes": "Ends branch cleanly when dismissed in Slack or email is missing.",
-      "parameters": {}
-    },
-    {
       "id": "c9fe3da6-cd16-55c9-ad39-c7f0d3123d10",
       "name": "Build Warm HTML Digest",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        5400,
+        5620,
         960
       ],
       "notesInFlow": true,
-      "notes": "Bundles all Warm-tier rows into a single HTML summary table.",
+      "notes": "Bundles all Warm-tier rows into a single HTML-escaped summary table.",
       "parameters": {
-        "jsCode": "const fullByKey = Object.fromEntries(\n  $('Merge AI Verdict & Fallback').all().map((i) => [String(i.json.domain || ''), i.json])\n);\nconst items = $input.all().map((i) => ({ ...(fullByKey[String(i.json.domain || '')] || {}), ...i.json }));\nconst rowsHtml = items.map((r) => (\n  `<tr><td style=\"padding:8px;border:1px solid #ddd;\"><b>${r.displayTitle || ''}</b><br/>` +\n  `<small>${r.displaySubtitle || ''}</small></td>` +\n  `<td style=\"padding:8px;border:1px solid #ddd;\">${r.finalScore ?? ''}</td>` +\n  `<td style=\"padding:8px;border:1px solid #ddd;\">${r.aiSummary || ''}</td></tr>`\n)).join('');\nreturn [{\n  json: {\n    subject: `[B2B Outbound] Warm Google Maps Leads Digest (${items.length} warm matches)`,\n    html: `<h2>Warm Pipeline Digest (${items.length})</h2>` +\n      `<table style=\"border-collapse:collapse;width:100%;font-family:sans-serif;\">` +\n      `<thead><tr><th>Record</th><th>Score</th><th>Summary</th></tr></thead>` +\n      `<tbody>${rowsHtml}</tbody></table>`,\n  },\n}];"
+        "jsCode": "const escapeHtml = (s) => String(s ?? '')\n  .replace(/&/g, '&amp;')\n  .replace(/</g, '&lt;')\n  .replace(/>/g, '&gt;')\n  .replace(/\"/g, '&quot;');\nconst fullByKey = Object.fromEntries(\n  $('Merge AI Verdict & Fallback').all().map((i) => [String(i.json.domain || ''), i.json])\n);\nconst items = $input.all().map((i) => ({ ...(fullByKey[String(i.json.domain || '')] || {}), ...i.json }));\nconst rowsHtml = items.map((r) => (\n  `<tr><td style=\"padding:8px;border:1px solid #ddd;\"><b>${escapeHtml(r.displayTitle)}</b><br/>` +\n  `<small>${escapeHtml(r.displaySubtitle)}</small></td>` +\n  `<td style=\"padding:8px;border:1px solid #ddd;\">${escapeHtml(r.finalScore)}</td>` +\n  `<td style=\"padding:8px;border:1px solid #ddd;\">${escapeHtml(r.aiSummary)}</td></tr>`\n)).join('');\nreturn [{\n  json: {\n    subject: `[B2B Outbound] Warm Google Maps Leads Digest (${items.length} warm matches)`,\n    html: `<h2>Warm Pipeline Digest (${items.length})</h2>` +\n      `<table style=\"border-collapse:collapse;width:100%;font-family:sans-serif;\">` +\n      `<thead><tr><th>Record</th><th>Score</th><th>Summary</th></tr></thead>` +\n      `<tbody>${rowsHtml}</tbody></table>`,\n  },\n}];"
       }
     },
     {
@@ -1594,7 +1636,7 @@
       "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.2,
       "position": [
-        5660,
+        5880,
         960
       ],
       "notesInFlow": true,
@@ -1625,7 +1667,7 @@
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
       "position": [
-        5400,
+        5620,
         1140
       ],
       "notesInFlow": true,
@@ -2092,6 +2134,17 @@
       "main": [
         [
           {
+            "node": "Commit Seen Keys to Static Memory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Commit Seen Keys to Static Memory": {
+      "main": [
+        [
+          {
             "node": "Route by Priority Tier",
             "type": "main",
             "index": 0
@@ -2128,6 +2181,24 @@
       "main": [
         [
           {
+            "node": "Loop Over Hot Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Hot Items": {
+      "main": [
+        [
+          {
+            "node": "Hot Approvals Complete",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
             "node": "Slack: Review & Approve Hot Item",
             "type": "main",
             "index": 0
@@ -2150,17 +2221,6 @@
       "main": [
         [
           {
-            "node": "Save Review Decision to Sheets",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Save Review Decision to Sheets": {
-      "main": [
-        [
-          {
             "node": "Approved for Gmail Draft?",
             "type": "main",
             "index": 0
@@ -2179,7 +2239,29 @@
         ],
         [
           {
-            "node": "Dismissed or No Recipient Email",
+            "node": "Save Review Decision to Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail: Create Personalized Outreach Draft": {
+      "main": [
+        [
+          {
+            "node": "Save Review Decision to Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Review Decision to Sheets": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Hot Items",
             "type": "main",
             "index": 0
           }
